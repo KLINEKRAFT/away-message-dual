@@ -5,16 +5,20 @@ A quiet away message for when you step out (lunch, appointments, meetings) over 
 ## Use
 
 - Type on the screen, or press **M** to open the editor for quick messages, the background and colour.
-- **F** fullscreen · **C** or **Space** pause · **T** text animation · **S** scroll · **1–6** ASCII and image backgrounds · **Esc** closes the editor.
+- **F** fullscreen · **C** or **Space** pause · **T** text animation · **S** scroll · **1–8** ASCII and image backgrounds · **Esc** closes the editor.
 - **Text**: Still, Type or Glitch; scroll the message left or right as one line across both screens, with adjustable speed; font Inter, Outfit, DM Mono or Syne; and a size slider from 60% to 160%.
 - **Open second screen** opens a window for your other monitor. The background continues across both screens: the message sits on the left one, and the clock and mark move to the right one. Messages and settings sync between the windows.
-- Link straight to a background with `?scene=grass`, `?scene=sunlit-grass` or `?scene=aurora`.
+- Link straight to a background with `?scene=grass`, `?scene=sunlit-grass`, `?scene=seagrass`, `?scene=wheat-field` or `?scene=aurora`.
 
 ## Backgrounds
 
 **ASCII**: Grass, Drift, Contour, Tide and Rain, drawn in the style of [living-ascii](https://github.com/yusen-dev/living-ascii) output: tiny 5×7 cells, each holding a short stroke that follows the flow, with heavier strokes where the light is brighter. They loop seamlessly every 24 seconds.
 
-**Sunlit Grass**: a photo of grass brought to life with the living-ascii technique, live in the browser. The photo is rebuilt as about 170,000 swaying blades, lit by a moving sun and drifting light pools, then drawn in 5×7 stroke glyphs at the screen's full pixel density. Its colour grade (softer, yellower greens with deep shade) and stronger sway are tuned to match a living-ascii render. It keeps its own colours (the colour picker does not apply) and loops every 12 seconds. If the machine cannot keep up it lowers its own detail, to 70% and then 50%, and remembers that for the day.
+**Image backgrounds**: three photos brought to life with the living-ascii technique, live in the browser. Each photo is rebuilt as about 170,000 swaying blades, lit by a moving sun and drifting light pools, then drawn in 5×7 stroke glyphs at the screen's full pixel density. Each keeps its own colours (the colour picker does not apply) and loops every 12 seconds. If the machine cannot keep up it lowers its own detail, to 70% and then 50%, and remembers that for the day.
+
+- **Sunlit Grass** (key 6): a sunlit grass slope in a strong breeze, graded toward softer, yellower greens with deep shade to match a living-ascii render.
+- **Seagrass** (key 7): an underwater seagrass meadow that sways slowly, like a current rather than wind, in cool blue-greens.
+- **Wheat Field** (key 8): a golden wheat field at low sun, its flattened swirls rolling in a steady wind.
 
 **Motion**: the original Motion Studio scenes, back in full: Gradient Drift, Grid Field, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Starfield, Nebula, Silk Flow, Lava Lamp, Bokeh Drift, Liquid Marble, Heat Haze, Topo Glow, Northern Veil, Tidal Bands, Light Ribbons, Halftone Mono and Dithered Saturn. They still react to the pointer and to clicks.
 
@@ -30,7 +34,7 @@ living-ascii itself is an offline tool: it takes a still image (grass, wheat, fu
 
 ### Adding another image
 
-Put the photo in `public/living/`, add an entry to `LIVING_SCENES` in `living-scenes.js` (name, image, light direction in degrees, colours), and add a still preview in `public/scenes/`. Photos with a clear direction to the texture, light and shade, and no single subject work best.
+Put the photo in `public/living/`, add an entry to `LIVING_SCENES` in `living-scenes.js` (name, image, light direction in degrees, colours), and add a still preview in `public/scenes/`. Optional settings tune the look: `amp` (sway), `poolLift` and `relightMax` (how bright the moving light gets), `glint` (the sparkle on blade tips, 0 to 1), and the colour grade `sat`, `gamma`, `warm`, `shade` and `contrast`. A photo with pale flat areas or bright highlights needs `glint` and `poolLift` lowered, or white streaks flash through it. Photos with a clear direction to the texture, light and shade, and no single subject work best.
 
 Credits: Sunlit Grass and the whole-number loop idea are adapted from [living-ascii](https://github.com/yusen-dev/living-ascii), Copyright (c) 2026 Yusen, MIT License. The looping 4D noise is adapted from Scrolltide's *Paper ASCII* shader.
 
