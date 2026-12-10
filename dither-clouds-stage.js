@@ -323,7 +323,7 @@ export function createCloudsStage(canvas) {
       gl.uniform1f(d.uContrastLow, LOOK.contrastLow);
       gl.uniform1f(d.uContrastHigh, LOOK.contrastHigh);
       gl.uniform1f(d.uGrain, LOOK.grain);
-      gl.uniform3fv(d.uInks, cloudInks(extra.colors || ['#5f8f3a', '#d8ec8a', '#0d2216']).flat());
+      gl.uniform3fv(d.uInks, cloudInks(extra.colors || ['#5f8f3a', '#d8ec8a', '#0d2216', '#030a06']).flat());
       gl.uniform1fv(d.uBayer, BAYER);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       canvas.dataset.ready = 'true';

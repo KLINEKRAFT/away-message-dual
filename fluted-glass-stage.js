@@ -350,25 +350,26 @@ void main() {
 }
 `;
 
-// The drifting gradient behind the glass: soft pools of main and highlight
-// moving slowly over the shadow color.
+// The drifting gradient behind the glass: soft pools of main, highlight and
+// shadow moving slowly over a wash that rises from the background color.
 const SOURCE = `#version 300 es
 precision highp float;
 out vec4 fragColor;
 uniform vec2 uRes;
 uniform float uTime, uAspect;
-uniform vec3 uMain, uHigh, uShadow;
+uniform vec3 uMain, uHigh, uShadow, uBack;
 void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
   vec2 p = vec2(uv.x * uAspect, uv.y);
-  vec3 col = mix(uShadow, mix(uShadow, uMain, .55), uv.y);
+  vec3 col = mix(uBack, mix(uShadow, uMain, .55), uv.y);
   for (int i = 0; i < 5; i++) {
     float f = float(i);
     vec2 c = vec2((.5 + .46 * sin(uTime * (.021 + .006 * f) + f * 2.1)) * uAspect,
                   .5 + .4 * cos(uTime * (.017 + .005 * f) + f * 1.3));
     float r = .30 + .08 * sin(f * 1.7) + .06 * uAspect / 1.78;
     float w = exp(-dot(p - c, p - c) / (r * r));
-    col = mix(col, mod(f, 2.) < .5 ? uMain : uHigh, w * (mod(f, 2.) < .5 ? .9 : .75));
+    float k = mod(f, 3.);
+    col = mix(col, k < .5 ? uMain : k < 1.5 ? uHigh : uShadow, w * (k < .5 ? .9 : k < 1.5 ? .75 : .7));
   }
   fragColor = vec4(col, 1.);
 }`;
@@ -389,7 +390,7 @@ export function createGlassStage(canvas) {
   };
   function init() {
     glass = linkProgram(gl, FULLSCREEN_VERTEX, GLASS, GLASS_UNIFORMS);
-    source = linkProgram(gl, FULLSCREEN_VERTEX, SOURCE, ['uRes', 'uTime', 'uAspect', 'uMain', 'uHigh', 'uShadow']);
+    source = linkProgram(gl, FULLSCREEN_VERTEX, SOURCE, ['uRes', 'uTime', 'uAspect', 'uMain', 'uHigh', 'uShadow', 'uBack']);
     vao = gl.createVertexArray();
     srcTex = gl.createTexture(); fbo = gl.createFramebuffer(); srcSize = [0, 0];
     imgTex = null; imgUrl = null;
@@ -433,7 +434,9 @@ export function createGlassStage(canvas) {
       wantImage(extra.image);
       const { w, h, ratio } = fitWorld(gl, canvas, world, offset, pixelRatio);
       const aspect = w / h;
-      const [main, high, shadow] = (extra.colors || ['#5f8f3a', '#d8ec8a', '#0d2216']).map(rgb);
+      const colors = extra.colors || ['#5f8f3a', '#d8ec8a', '#0d2216', '#030a06'];
+      const [main, high, shadow] = colors.slice(0, 3).map(rgb);
+      const back = colors[3] ? rgb(colors[3]) : shadow;
       gl.bindVertexArray(vao);
 
       let tex = imgTex, src = [1, 1, 0, 0];
@@ -456,7 +459,7 @@ export function createGlassStage(canvas) {
         gl.useProgram(source.program);
         const s = source.uniforms;
         gl.uniform2f(s.uRes, sw, sh); gl.uniform1f(s.uTime, time); gl.uniform1f(s.uAspect, aspect);
-        gl.uniform3fv(s.uMain, main); gl.uniform3fv(s.uHigh, high); gl.uniform3fv(s.uShadow, shadow);
+        gl.uniform3fv(s.uMain, main); gl.uniform3fv(s.uHigh, high); gl.uniform3fv(s.uShadow, shadow); gl.uniform3fv(s.uBack, back);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         tex = srcTex;
       }
@@ -468,8 +471,8 @@ export function createGlassStage(canvas) {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.u_image, 0);
       gl.uniform2f(u.u_resolution, w, h);
       gl.uniform1f(u.u_pixelRatio, ratio);
-      gl.uniform4f(u.u_colorBack, ...shadow, 1);
-      gl.uniform4f(u.u_colorShadow, ...shadow.map(v => v * .5), 1);
+      gl.uniform4f(u.u_colorBack, ...back, 1);
+      gl.uniform4f(u.u_colorShadow, ...back.map(v => v * .5), 1);
       gl.uniform4f(u.u_colorHighlight, ...high, 1);
       gl.uniform1f(u.u_worldAspect, aspect);
       gl.uniform1f(u.u_widthScale, aspect / (16 / 9));   // the same rib width on one screen or two

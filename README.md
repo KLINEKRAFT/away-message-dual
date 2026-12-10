@@ -24,7 +24,7 @@ A quiet away message for when you step out (lunch, appointments, meetings) over 
 
 **Fluted Glass picture**: with Fluted Glass chosen, press **Choose image** or drop a picture anywhere on the screen, and it shows through the glass, panning slowly. **Use colors instead** goes back to your palette. The picture is shrunk to 2560 px, kept after a reload and sent to the second screen.
 
-**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens four pickers: Main, Highlight and Shadow color the motions and Grass, and Text colors the message. It starts from the colors on screen, and your picks are kept and synced to the second screen. Type a name and press **Save** to keep a palette: it gets its own chip next to the others (up to 12), the pickers edit it while it is chosen, and **Delete** removes it. Halftone Mono keeps its own black-and-white look.
+**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens five pickers: Main, Highlight and Shadow color the motions and Grass, Text colors the message, and Background is the deep base under them all (the night sky in Aurora and Nebula, the dark in Liquid Chrome, the sky in Dither Clouds, the wash behind Fluted Glass). It starts from the colors on screen, and your picks are kept and synced to the second screen. Type a name and press **Save** to keep a palette: it gets its own chip next to the others (up to 12), the pickers edit it while it is chosen, and **Delete** removes it. Every motion, Halftone Mono included, takes all of its colors from the palette; palettes saved before the Background picker get a background made from their shadow.
 
 ## How it works
 

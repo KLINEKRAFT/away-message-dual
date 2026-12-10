@@ -24,15 +24,15 @@ export const SCENES = [
    colours for the original motion scenes. */
 export const PALETTES = [
   { id: 'meadow', name: 'Meadow', bg: '#07130d', text: '#f3f7e6', accent: '#fff3c4',
-    ramp: ['#0c2015', '#2d5b2a', '#7fae45', '#dcef8f'], motion: ['#5f8f3a', '#d8ec8a', '#0d2216'] },
+    ramp: ['#0c2015', '#2d5b2a', '#7fae45', '#dcef8f'], motion: ['#5f8f3a', '#d8ec8a', '#0d2216', '#030a06'] },
   { id: 'paper',  name: 'Paper',  bg: '#efeadf', text: '#10261c', accent: '#c8553d',
-    ramp: ['#e9e3d5', '#b8c5a5', '#4b8560', '#155742'], motion: ['#e6dfcf', '#3a9a74', '#155742'] },
+    ramp: ['#e9e3d5', '#b8c5a5', '#4b8560', '#155742'], motion: ['#e6dfcf', '#3a9a74', '#155742', '#0a1f17'] },
   { id: 'forest', name: 'Forest', bg: '#0f2f24', text: '#f5f1e6', accent: '#e3a857',
-    ramp: ['#123829', '#2f6b4f', '#8fb98a', '#ece6d6'], motion: ['#2f6b4f', '#e3a857', '#0b2a20'] },
+    ramp: ['#123829', '#2f6b4f', '#8fb98a', '#ece6d6'], motion: ['#2f6b4f', '#e3a857', '#0b2a20', '#05140f'] },
   { id: 'night',  name: 'Night',  bg: '#0b0d0c', text: '#f2efe6', accent: '#6fd3a0',
-    ramp: ['#101413', '#2c3532', '#7f8c85', '#e8ece6'], motion: ['#3a4440', '#6fd3a0', '#0b0d0c'] },
+    ramp: ['#101413', '#2c3532', '#7f8c85', '#e8ece6'], motion: ['#3a4440', '#6fd3a0', '#0b0d0c', '#050606'] },
   { id: 'classic', name: 'Classic', bg: '#ecebe6', text: '#101329', accent: '#817dfa',
-    ramp: ['#e6e3dc', '#b4abf3', '#7a5cff', '#2a2373'], motion: ['#cfcabf', '#4fe3a0', '#7a5cff'] },
+    ramp: ['#e6e3dc', '#b4abf3', '#7a5cff', '#2a2373'], motion: ['#cfcabf', '#4fe3a0', '#7a5cff', '#141029'] },
 ];
 
 export const CELL = { w: 5, h: 7 };
@@ -53,16 +53,22 @@ export function hexToRgb(h) {
 const toHex = rgb => '#' + rgb.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
 export const mixHex = (a, b, t) => { const x = hexToRgb(a), y = hexToRgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
 
-/** A palette from four picked colors: main, highlight and shadow for the
-    motions (the ASCII strokes run shadow to highlight), then the text. */
-export function customPalette([main, highlight, shadow, text]) {
+/** A palette from the picked colors: main, highlight and shadow for the
+    motions (the ASCII strokes run shadow to highlight), the text, then the
+    background. Colors saved before there was a Background picker have four:
+    their background is made from the shadow, as it always was. */
+export function customPalette([main, highlight, shadow, text, background]) {
+  const bg = background || mixHex(shadow, '#000000', .35);
   return {
     id: 'custom', name: 'Custom',
-    bg: mixHex(shadow, '#000000', .35), text, accent: highlight,
+    bg, text, accent: highlight,
     ramp: [mixHex(shadow, '#000000', .2), mixHex(shadow, main, .5), main, highlight],
-    motion: [main, highlight, shadow],
+    motion: [main, highlight, shadow, bg],
   };
 }
+
+/** The five picker colors of any palette: main, highlight, shadow, text, background. */
+export const paletteColors = p => [...p.motion.slice(0, 3), p.text, p.motion[3]];
 
 const VERT = `#version 300 es
 void main(){float x=float((gl_VertexID&1)<<2);float y=float((gl_VertexID&2)<<1);gl_Position=vec4(x-1.,y-1.,0.,1.);}`;
