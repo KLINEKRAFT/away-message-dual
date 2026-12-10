@@ -1,4 +1,4 @@
-import { SCENES, PALETTES, loopPhase, hexToRgb, createAsciiRenderer } from './ascii.js';
+import { SCENES, PALETTES, loopPhase, hexToRgb, customPalette, createAsciiRenderer } from './ascii.js';
 import { MOTION_SCENES, createMotionRenderer } from './motion.js';
 import { LIVING_SCENES } from './living-scenes.js';
 
@@ -11,7 +11,7 @@ const isSecond = params.get('monitor') === '2';
 const KEY = 'away_v7';
 const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...LIVING_SCENES.map(s => ({ ...s, kind: 'living' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
 const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0,
-  anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100 };
+  anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null };
 const ANIMS = [['still', 'Still'], ['type', 'Type'], ['glitch', 'Glitch']];
 const SCROLLS = [['none', 'None'], ['left', '← Left'], ['right', 'Right →']];
 const FONTS = [['inter', 'Inter', "'Inter',sans-serif"], ['outfit', 'Outfit', "'Outfit',sans-serif"],
@@ -27,7 +27,12 @@ export function sanitize(raw) {
   if (typeof s.msg !== 'string') s.msg = DEFAULTS.msg;
   s.msg = s.msg.slice(0, 140);
   if (!ALL.some(x => x.id === s.scene)) s.scene = DEFAULTS.scene;
-  if (!PALETTES.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
+  if (s.palette !== 'custom' && !PALETTES.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
+  // custom colors: main, highlight, shadow (for the motions), then text
+  const seed = [...PALETTES[0].motion, PALETTES[0].text];
+  s.colors = Array.isArray(s.colors) && s.colors.length === 4
+    ? s.colors.map((c, i) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : seed[i]) : null;
+  if (s.palette === 'custom' && !s.colors) s.colors = seed;
   s.paused = !!s.paused;
   s.pausedAtMs = Number.isFinite(+s.pausedAtMs) ? +s.pausedAtMs : 0;
   if (!ANIMS.some(([id]) => id === s.anim)) s.anim = DEFAULTS.anim;
@@ -116,8 +121,8 @@ let ascii = null, motion = null;
 try { ascii = createAsciiRenderer($('bg')); } catch (err) { console.warn('ASCII backgrounds unavailable', err); }
 try { motion = createMotionRenderer($('motion')); } catch (err) { console.warn('Motion backgrounds unavailable', err); }
 
-const stages = { halftone: { make: 'createHalftoneStage' }, saturn: { make: 'createSaturnStage' }, living: { make: 'createLivingStage' } };
-const loaders = { halftone: () => import('./halftone-stage.js'), saturn: () => import('./saturn-stage.js'), living: () => import('./living-stage.js') };
+const stages = { halftone: { make: 'createHalftoneStage' }, living: { make: 'createLivingStage' } };
+const loaders = { halftone: () => import('./halftone-stage.js'), living: () => import('./living-stage.js') };
 function stage(kind) {
   const s = stages[kind];
   if (!s.promise) s.promise = loaders[kind]().then(m => { s.api = m[s.make]($(kind)); if (!s.api) throw new Error('WebGL2 unavailable'); })
@@ -169,7 +174,7 @@ addEventListener('resize', () => { fit(); layout(); announce(); });
 
 /* ── apply state to the page ── */
 const FIXED = { bg: '#f2f0ea', text: '#151515' };
-const palette = () => PALETTES.find(p => p.id === state.palette);
+const palette = () => state.palette === 'custom' ? customPalette(state.colors) : PALETTES.find(p => p.id === state.palette);
 
 function fit() {
   msg.style.removeProperty('--size');
@@ -207,12 +212,14 @@ function apply() {
   fit();
   buildTicker();
 
-  if (scene.kind === 'ascii') ascii?.setScene(SCENES.findIndex(s => s.id === state.scene));
   ascii?.setPalette(pal);
 
   $('pauseBtn').firstChild.textContent = state.paused ? 'Play ' : 'Pause ';
   for (const b of document.querySelectorAll('#scenes [role=radio], #motions [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.scene);
   for (const b of document.querySelectorAll('#palettes [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.palette);
+  $('customColors').hidden = state.palette !== 'custom';
+  if (state.colors) $('customColors').querySelectorAll('input').forEach((el, i) => { if (document.activeElement !== el) el.value = state.colors[i]; });
+  $('customDot').style.background = `linear-gradient(135deg,${pal.ramp[3]} 0 50%,${pal.bg} 50%)`;
   for (const [box, key] of [['anims', 'anim'], ['scrolls', 'scroll'], ['fonts', 'font']])
     for (const b of $(box).children) b.setAttribute('aria-checked', b.dataset.id === state[key]);
   if (document.body.classList.contains('open')) makeThumbs();
@@ -233,14 +240,30 @@ function tile(s, i) {
 }
 $('scenes').append(...ROW.map(tile));
 $('motions').append(...ALL.filter(s => !ROW.includes(s)).map(tile));
-$('palettes').append(...PALETTES.map(p => {
+const swatch = (id, name, onclick) => {
   const b = document.createElement('button');
-  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = p.id;
+  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id;
   b.innerHTML = `<i class="dot" aria-hidden="true"></i>`;
-  b.querySelector('.dot').style.background = `linear-gradient(135deg,${p.ramp[3]} 0 50%,${p.bg} 50%)`;
-  b.append(p.name);
-  b.onclick = () => commit({ palette: p.id });
+  b.append(name);
+  b.onclick = onclick;
   return b;
+};
+$('palettes').append(...PALETTES.map(p => {
+  const b = swatch(p.id, p.name, () => commit({ palette: p.id }));
+  b.querySelector('.dot').style.background = `linear-gradient(135deg,${p.ramp[3]} 0 50%,${p.bg} 50%)`;
+  return b;
+}));
+// Custom starts from the colors on screen, and keeps your picks after that
+const custom = swatch('custom', 'Custom', () => {
+  if (state.palette === 'custom') return;
+  const p = palette();
+  commit({ palette: 'custom', colors: state.colors || [...p.motion, p.text] });
+});
+custom.querySelector('.dot').id = 'customDot';
+$('palettes').append(custom);
+$('customColors').querySelectorAll('input').forEach((el, i) => el.addEventListener('input', () => {
+  const colors = [...state.colors]; colors[i] = el.value;
+  commit({ colors });
 }));
 
 const chip = (id, label, patch) => {
@@ -315,8 +338,8 @@ msg.addEventListener('focus', () => { msg.textContent = state.msg; lastText = st
 let thumbsFor = '', thumbJob = 0;
 function makeThumbs() {
   const pal = palette();
-  if (thumbsFor === pal.id) return;
-  thumbsFor = pal.id;
+  if (thumbsFor === pal.id + pal.motion.join('')) return;
+  thumbsFor = pal.id + pal.motion.join('');
   const job = ++thumbJob;
   const host = $('thumbHost');
   host.innerHTML = '<canvas></canvas><canvas></canvas>';
@@ -331,7 +354,7 @@ function makeThumbs() {
     const s = queue.shift();
     if (!s) return done();
     const out = document.querySelector(`[data-id="${s.id}"] canvas`)?.getContext('2d');
-    if (out && s.kind === 'ascii' && ta) { ta.setScene(SCENES.findIndex(x => x.id === s.id)); ta.render(.15); out.drawImage(ca, 0, 0, 192, 120); }
+    if (out && s.kind === 'ascii' && ta) { ta.render(.15); out.drawImage(ca, 0, 0, 192, 120); }
     if (out && s.kind === 'motion' && tm?.render(s, { t: 40, world: { w: 192, h: 120 }, offset: 0, dpr: 1, colors: pal.motion.map(hexToRgb) })) out.drawImage(cm, 0, 0, 192, 120);
     requestAnimationFrame(step);
   };
