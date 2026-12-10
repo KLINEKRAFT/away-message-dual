@@ -9,7 +9,12 @@ const params = new URLSearchParams(location.search);
 const isSecond = params.get('monitor') === '2';
 const KEY = 'away_v7';
 const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
-const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0 };
+const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0,
+  anim: 'still', scroll: 'none', speed: 140, font: 'inter' };
+const ANIMS = [['still', 'Still'], ['type', 'Type'], ['glitch', 'Glitch']];
+const SCROLLS = [['none', 'None'], ['left', '← Left'], ['right', 'Right →']];
+const FONTS = [['inter', 'Inter', "'Inter',sans-serif"], ['outfit', 'Outfit', "'Outfit',sans-serif"],
+  ['dm-mono', 'DM Mono', "'DM Mono',monospace"], ['syne', 'Syne', "'Syne',sans-serif"]];
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
@@ -24,6 +29,10 @@ export function sanitize(raw) {
   if (!PALETTES.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
   s.paused = !!s.paused;
   s.pausedAtMs = Number.isFinite(+s.pausedAtMs) ? +s.pausedAtMs : 0;
+  if (!ANIMS.some(([id]) => id === s.anim)) s.anim = DEFAULTS.anim;
+  if (!SCROLLS.some(([id]) => id === s.scroll)) s.scroll = DEFAULTS.scroll;
+  if (!FONTS.some(([id]) => id === s.font)) s.font = DEFAULTS.font;
+  s.speed = Number.isFinite(+s.speed) ? Math.min(400, Math.max(20, Math.round(+s.speed))) : DEFAULTS.speed;
   return s;
 }
 const sceneById = id => ALL.find(s => s.id === id);
@@ -38,6 +47,11 @@ function load() {
     raw = { msg: prev?.msg ?? store.get('away_msg', DEFAULTS.msg) };
     const old = findScene(store.get('away_scene_name', ''));
     if (old) raw.scene = old.id;
+    const anim = store.get('away_anim', ''), scroll = store.get('away_scroll', ''), font = store.get('away_font', '');
+    if (anim === 'a-type' || anim === 'a-glitch') raw.anim = anim.slice(2);
+    if (scroll === 'scroll-left' || scroll === 'scroll-right') raw.scroll = scroll.slice(7);
+    const f = FONTS.find(([, name]) => name === font); if (f) raw.font = f[0];
+    const sp = +store.get('away_speed', ''); if (sp) raw.speed = sp;
   }
   const s = sanitize(raw);
   const linked = findScene(params.get('scene'));
@@ -114,6 +128,10 @@ addEventListener('pointerdown', e => {
 });
 
 function holeRect() {
+  if (state.scroll !== 'none') {
+    const r = $('ticker').getBoundingClientRect();
+    return r.height ? [-40, r.top - 8, innerWidth + 40, r.bottom + 8] : null;
+  }
   if (isSecond || !msg.textContent.trim()) return null;
   const r = msg.getBoundingClientRect();
   return r.width ? [r.left - 12, r.top - 8, r.right + 12, r.bottom + 8] : null;
@@ -175,9 +193,17 @@ function apply() {
   document.body.style.setProperty('--still', scene.still ? `url(${scene.still})` : 'none');
   $('fixedNote').hidden = !fixed;
 
+  const font = FONTS.find(([id]) => id === state.font);
+  document.body.dataset.font = font[0];
+  root.setProperty('--msg-font', font[2]);
+  document.body.dataset.anim = state.anim;
+  document.body.dataset.scroll = state.scroll;
+  $('speedRow').hidden = state.scroll === 'none';
+  $('speed').value = state.speed; $('speedVal').textContent = state.speed;
   if (msg.textContent !== state.msg && document.activeElement !== msg) msg.textContent = state.msg;
   if (input.value !== state.msg && document.activeElement !== input) input.value = state.msg;
   fit();
+  buildTicker();
 
   if (scene.kind === 'ascii') ascii?.setScene(SCENES.findIndex(s => s.id === state.scene));
   ascii?.setPalette(pal);
@@ -186,6 +212,8 @@ function apply() {
   $('pauseBtn').firstChild.textContent = state.paused ? 'Play ' : 'Pause ';
   for (const b of document.querySelectorAll('#scenes [role=radio], #motions [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.scene);
   for (const b of document.querySelectorAll('#palettes [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.palette);
+  for (const [box, key] of [['anims', 'anim'], ['scrolls', 'scroll'], ['fonts', 'font']])
+    for (const b of $(box).children) b.setAttribute('aria-checked', b.dataset.id === state[key]);
   if (document.body.classList.contains('open')) makeThumbs();
   redraw();
 }
@@ -213,6 +241,67 @@ $('palettes').append(...PALETTES.map(p => {
   b.onclick = () => commit({ palette: p.id });
   return b;
 }));
+
+const chip = (id, label, patch) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = id; b.textContent = label;
+  b.onclick = () => commit(patch);
+  return b;
+};
+$('anims').append(...ANIMS.map(([id, label]) => chip(id, label, { anim: id })));
+$('scrolls').append(...SCROLLS.map(([id, label]) => chip(id, label, { scroll: id })));
+$('fonts').append(...FONTS.map(([id, label, family]) => { const b = chip(id, label, { font: id }); b.style.fontFamily = family; return b; }));
+$('speed').addEventListener('input', e => commit({ speed: +e.target.value }));
+
+/* ── text motion ──
+   Type, Glitch and the scrolling ticker all read the shared wall clock, so
+   both windows show the same letters at the same place. */
+const GLITCH = '!<>-_\\/[]{}=+*^?#~';
+function textAt(text, ms) {
+  if (state.paused || state.anim === 'still' || !text) return text;
+  if (state.anim === 'type') {
+    const n = text.length, k = Math.floor(ms / 80) % (n * 2 + 42);
+    if (k < n) return text.slice(0, k + 1) + '_';
+    if (k < n + 42) return text;
+    return text.slice(0, n * 2 + 41 - k) + '_';
+  }
+  const i = Math.floor((ms % 4200) / 52);   // glitch: scramble, then settle left to right
+  if (i > text.length) return text;
+  return [...text].map((c, j) => j < i || c === ' ' || c === '\n' ? c : GLITCH[Math.floor(Math.random() * GLITCH.length)]).join('');
+}
+
+let cycleW = 0;
+function buildTicker() {
+  const track = $('track');
+  track.textContent = '';
+  cycleW = 0;
+  if (state.scroll === 'none') return;
+  const text = state.msg.replace(/\s*\n\s*/g, ' ').trim() || ' ';
+  const probe = document.createElement('span');
+  probe.className = 'item'; probe.textContent = text;
+  track.append(probe);
+  cycleW = Math.max(40, probe.getBoundingClientRect().width);
+  probe.style.width = cycleW + 'px';
+  const n = Math.ceil(innerWidth / cycleW) + 2;
+  for (let i = 1; i < n; i++) track.append(probe.cloneNode(true));
+}
+let lastText = '';
+function textFrame() {
+  requestAnimationFrame(textFrame);
+  if (document.hidden) return;
+  const ms = nowMs(), scrolling = state.scroll !== 'none';
+  const base = scrolling ? state.msg.replace(/\s*\n\s*/g, ' ').trim() : state.msg;
+  const shown = textAt(base, ms);
+  if (scrolling) {
+    if (!cycleW) buildTicker();
+    const travel = ms / 1000 * state.speed * (state.scroll === 'left' ? 1 : -1) + offset();
+    $('track').style.transform = `translate3d(${-(((travel % cycleW) + cycleW) % cycleW)}px,0,0)`;
+    if (shown !== lastText) for (const el of $('track').children) el.textContent = shown;
+  } else if (document.activeElement !== msg && shown !== lastText) msg.textContent = shown;
+  lastText = shown;
+}
+requestAnimationFrame(textFrame);
+msg.addEventListener('focus', () => { msg.textContent = state.msg; lastText = state.msg; });
 
 /* Thumbnails are drawn once per palette with short-lived renderers, one scene
    per frame so opening the editor never stalls the display. */
@@ -281,6 +370,8 @@ addEventListener('keydown', e => {
   if (k === 'm') togglePanel();
   else if (k === 'f') toggleFullscreen();
   else if (k === 'c' || k === ' ') togglePause();
+  else if (k === 't') commit({ anim: ANIMS[(ANIMS.findIndex(([id]) => id === state.anim) + 1) % ANIMS.length][0] });
+  else if (k === 's') commit({ scroll: SCROLLS[(SCROLLS.findIndex(([id]) => id === state.scroll) + 1) % SCROLLS.length][0] });
   else if (scene) commit({ scene: scene.id });
   else return;
   e.preventDefault();

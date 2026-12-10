@@ -104,7 +104,7 @@ test('bad saved state is repaired and the old studio message is kept', () => {
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0 });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter' });
   } finally { a.close(); }
   const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
   try {
@@ -140,4 +140,37 @@ test('second screen follows state and hides the message; first hands over clock 
     assert.ok(first.doc.body.classList.contains('has-second'));
     assert.ok(first.sent.some(m => m.type === 'width'));
   } finally { first.close(); }
+});
+
+test('text animation, scroll and font choices save and sync; Cormorant is gone', () => {
+  const a = app();
+  try {
+    const ids = box => [...a.doc.querySelectorAll(`#${box} [role=radio]`)].map(b => b.dataset.id);
+    assert.deepEqual(ids('anims'), ['still', 'type', 'glitch']);
+    assert.deepEqual(ids('scrolls'), ['none', 'left', 'right']);
+    assert.deepEqual(ids('fonts'), ['inter', 'outfit', 'dm-mono', 'syne']);
+    assert.ok(!/cormorant/i.test(a.doc.documentElement.outerHTML));
+    a.doc.querySelector('#anims [data-id=glitch]').click();
+    a.doc.querySelector('#scrolls [data-id=left]').click();
+    a.doc.querySelector('#fonts [data-id=syne]').click();
+    assert.equal(a.doc.body.dataset.anim, 'glitch');
+    assert.equal(a.doc.body.dataset.scroll, 'left');
+    assert.equal(a.doc.body.dataset.font, 'syne');
+    assert.equal(a.doc.getElementById('speedRow').hidden, false);
+    assert.ok(a.doc.querySelectorAll('#track .item').length >= 3);
+    const last = a.sent.at(-1).state;
+    assert.equal(last.anim, 'glitch'); assert.equal(last.scroll, 'left'); assert.equal(last.font, 'syne');
+    key(a, 't');
+    assert.equal(a.run('away.state.anim'), 'still');
+  } finally { a.close(); }
+  const b = app({ seed: { away_v7: '{"anim":"wave","scroll":"up","font":"cormorant","speed":9999}' } });
+  try {
+    const s = b.run('away.state');
+    assert.equal(s.anim, 'still'); assert.equal(s.scroll, 'none'); assert.equal(s.font, 'inter'); assert.equal(s.speed, 400);
+  } finally { b.close(); }
+  const c = app({ seed: { away_anim: 'a-type', away_scroll: 'scroll-right', away_font: 'Cormorant', away_speed: '200' } });
+  try {
+    const s = c.run('away.state');
+    assert.equal(s.anim, 'type'); assert.equal(s.scroll, 'right'); assert.equal(s.font, 'inter'); assert.equal(s.speed, 200);
+  } finally { c.close(); }
 });

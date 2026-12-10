@@ -5,7 +5,8 @@ A quiet away message for when you step out (lunch, appointments, meetings) over 
 ## Use
 
 - Type on the screen, or press **M** to open the editor for quick messages, the background and colour.
-- **F** fullscreen · **C** or **Space** pause · **1–5** ASCII backgrounds · **Esc** closes the editor.
+- **F** fullscreen · **C** or **Space** pause · **T** text animation · **S** scroll · **1–5** ASCII backgrounds · **Esc** closes the editor.
+- **Text**: Still, Type or Glitch; scroll the message left or right as one line across both screens, with adjustable speed; font Inter, Outfit, DM Mono or Syne.
 - **Open second screen** opens a window for your other monitor. The background continues across both screens: the message sits on the left one, and the clock and mark move to the right one. Messages and settings sync between the windows.
 - Link straight to a background with `?scene=grass` or `?scene=aurora`.
 
