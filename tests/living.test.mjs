@@ -86,3 +86,32 @@ test('density sharing survives a blocked or corrupt store', () => {
   assert.equal(L.readDensity(store), 1);
   assert.notEqual(L.worldKey({ w: 1920, h: 1080 }, 'sunlit-grass', 1), L.worldKey({ w: 3840, h: 1080 }, 'sunlit-grass', 1));
 });
+
+import { analyseImage } from '../living-maps.js';
+
+const synth = (w, h, f) => {
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = Math.round(127 + 120 * f(x, y)), i = (y * w + x) * 4;
+    px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+  }
+  return px;
+};
+
+test('image analysis finds which way the texture runs', () => {
+  const w = 160, h = 90;
+  // constant along lines that rise to the right on screen
+  const diag = analyseImage(synth(w, h, (x, y) => Math.sin((x + y) * .9)), w, h);
+  assert.ok(Math.abs(diag.dominant - Math.PI / 4) < .15);
+  assert.ok(diag.coherence > .5);
+  assert.equal(diag.data.length, w * h * 4);
+  // vertical stripes: blades stand upright
+  const up = analyseImage(synth(w, h, x => Math.sin(x * .9)), w, h);
+  assert.ok(Math.abs(up.dominant - Math.PI / 2) < 1e-6);
+  // flat image: no direction, and no NaN anywhere
+  const flat = analyseImage(synth(w, h, () => 0), w, h);
+  assert.ok(flat.coherence < .05);
+  assert.ok(Number.isFinite(flat.dominant));
+  assert.ok(flat.data.every(Number.isFinite));
+  assert.equal(Math.max(...flat.tint), 1);
+});
