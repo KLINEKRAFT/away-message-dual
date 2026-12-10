@@ -159,6 +159,16 @@ test('Sunlit Grass highlight controls stay within their ranges', () => {
   assert.ok(s.light >= 0 && s.light < 360);
 });
 
+test('Sunlit Grass colour grade and sway stay within their ranges', () => {
+  const s = L.LIVING_SCENES[0];
+  assert.ok(s.sat > 0.4 && s.sat <= 1, 'sat');
+  assert.ok(s.gamma >= 0.6 && s.gamma <= 1, 'gamma');
+  assert.ok(s.warm >= 0 && s.warm <= 0.3, 'warm');
+  assert.ok(s.amp >= 1 && s.amp <= 2.5, 'amp');
+  assert.ok(s.shade >= 0.5 && s.shade <= 1, 'shade');
+  assert.ok(s.contrast >= 1 && s.contrast <= 1.6, 'contrast');
+});
+
 test('the guard keeps full detail on a healthy 60 Hz or 30 Hz screen behind the 30 fps gate', () => {
   // the app draws only when 1000/30 ms have passed; rAF timestamps jitter a little
   let seed = 7;

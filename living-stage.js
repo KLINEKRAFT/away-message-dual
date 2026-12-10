@@ -21,7 +21,7 @@ const COMMON = /* glsl */`
   uniform sampler2D tImg, tMap;
   uniform vec2 uRes, uWind, uShift, uView;
   uniform vec3 uSheen;
-  uniform float uT, uLight, uAmp, uPoolLift, uRelightMax;
+  uniform float uT, uLight, uAmp, uPoolLift, uRelightMax, uShade;
   const float TAU = 6.28318530718;
 
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -50,7 +50,7 @@ const COMMON = /* glsl */`
   // warm light breaking through drifting cloud gaps, cool shade elsewhere
   float sunPool(vec2 rq) { return smoothstep(0.32, 0.72, pfbm(rq * 1.3 + vec2(0.0, 5.1) - vec2(2.0 * uT, 0.0), vec2(2.0, 1000.0))); }
   // uPoolLift scales only the warm side, so lowering it tames highlights, not shade
-  vec3 poolTint(float sun) { return mix(vec3(0.74, 0.84, 0.72), mix(vec3(1.0), vec3(1.25, 1.2, 0.98), uPoolLift), sun); }
+  vec3 poolTint(float sun) { return mix(vec3(0.74, 0.84, 0.72) * uShade, mix(vec3(1.0), vec3(1.25, 1.2, 0.98), uPoolLift), sun); }
   // relight the hills: normals from the ridge and clump heights, compared
   // with how the image was lit to begin with
   float relight(vec2 uv) {
@@ -192,12 +192,9 @@ const REDUCE_FS = /* glsl */`
 
 const DRAW_FS = /* glsl */`
   uniform sampler2D tCells, tAtlas; uniform vec2 uCell, uGrid, uRes, uView;
-  uniform float uOffset, uCell0, uCount, uStrokes, uSat, uGlyphBoost, uHighlightBoost, uLift, uHoleOn;
+  uniform float uOffset, uCell0, uCount, uStrokes, uSat, uGlyphBoost, uHighlightBoost, uLift, uGamma, uWarm, uContrast;
   uniform float uCover[${RAMP.length + BINS * 4}];
-  uniform vec4 uHole;    // the message, in this window's px, y down
-  uniform vec3 uBg;
   float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-  float sdBox(vec2 p, vec2 c, vec2 b, float r) { vec2 d = abs(p - c) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
   void main() {
     // world position, y measured down from the world's top
     vec2 wp = vec2(gl_FragCoord.x + uOffset, uView.y - gl_FragCoord.y);
@@ -205,9 +202,11 @@ const DRAW_FS = /* glsl */`
     vec2 local = vec2(fract(wp.x / uCell.x), 1.0 - fract(wp.y / uCell.y));
     vec2 slot = vec2(cell.x - uCell0, uGrid.y - 1.0 - cell.y);
     vec4 texel = texture2D(tCells, (slot + 0.5) / uGrid);
-    vec3 c = pow(max(texel.rgb, 0.0), vec3(1.0 / 2.2));
+    vec3 c = pow(max(texel.rgb, 0.0), vec3(uGamma / 2.2));
     c = clamp(mix(vec3(luma(c)), c, 1.2) * 1.06, 0.0, 1.0);
     c = mix(vec3(luma(c)), c, uSat);
+    c = clamp((c - 0.42) * uContrast + 0.42, 0.0, 1.0);
+    c = clamp(c * vec3(1.0 + uWarm, 1.0, 1.0 - 0.5 * uWarm), 0.0, 1.0);
     float l = luma(c);
     float bin = floor(texel.a);
     float conf = fract(texel.a) / 0.9;
@@ -235,12 +234,6 @@ const DRAW_FS = /* glsl */`
     // vignette over the whole world, not each window
     vec2 vg = (vec2(wp.x, uRes.y - wp.y) / uRes - 0.5) * vec2(1.15, 0.85);
     col *= 1.0 - 0.22 * pow(clamp(dot(vg, vg) * 2.4, 0.0, 1.0), 1.6);
-    // whole cells fade toward the page colour behind the message, as in the ASCII scenes
-    if (uHoleOn > 0.5) {
-      vec2 cc = (cell + 0.5) * uCell - vec2(uOffset, 0.0);
-      vec2 hc = (uHole.xy + uHole.zw) * 0.5, hb = (uHole.zw - uHole.xy) * 0.5;
-      col = mix(mix(uBg, col, 0.1), col, smoothstep(0.0, 170.0, sdBox(cc, hc, hb, 40.0)));
-    }
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -287,7 +280,7 @@ export function createLivingStage(canvas) {
     tImg: { value: null }, tMap: { value: null },
     uRes: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(1, 1) },
     uT: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) }, uLight: { value: 0 }, uAmp: { value: 1 },
-    uSheen: { value: new THREE.Vector3() }, uPoolLift: { value: 1 }, uRelightMax: { value: 2 },
+    uSheen: { value: new THREE.Vector3() }, uPoolLift: { value: 1 }, uRelightMax: { value: 2 }, uShade: { value: 1 },
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VS, fragmentShader: GROUND_FS, depthWrite: false }));
   ground.renderOrder = -1;
@@ -304,8 +297,8 @@ export function createLivingStage(canvas) {
     uView: uniforms.uView, uRes: uniforms.uRes, uCell: { value: new THREE.Vector2(CELL_W, CELL_H) },
     uGrid: { value: new THREE.Vector2(1, 1) }, uOffset: { value: 0 }, uCell0: { value: 0 },
     uCount: { value: atlasData.count }, uStrokes: { value: atlasData.strokes }, uCover: { value: atlasData.covers },
-    uSat: { value: 0.97 }, uGlyphBoost: { value: 2.0 }, uHighlightBoost: { value: 1.3 }, uLift: { value: 1.0 },
-    uHole: { value: new THREE.Vector4() }, uHoleOn: { value: 0 }, uBg: { value: new THREE.Color() },
+    uSat: { value: 0.97 }, uGamma: { value: 1 }, uWarm: { value: 0 }, uContrast: { value: 1 }, uGlyphBoost: { value: 2.0 }, uHighlightBoost: { value: 1.3 }, uLift: { value: 1.0 },
+
   };
   const reduceMat = new THREE.ShaderMaterial({ uniforms: cellU, vertexShader: QUAD_VS, fragmentShader: REDUCE_FS, depthTest: false, depthWrite: false });
   const drawMat = new THREE.ShaderMaterial({ uniforms: cellU, vertexShader: QUAD_VS, fragmentShader: DRAW_FS, depthTest: false, depthWrite: false });
@@ -341,14 +334,16 @@ export function createLivingStage(canvas) {
       .catch(err => { imageFailed = true; console.warn('Sunlit Grass is showing its still preview:', err.message); });
   }
 
-  function sizeTargets(w, h) {
+  // w, h in device pixels; the canvas still covers the window in CSS pixels
+  function sizeTargets(w, h, cssW, cssH) {
     if (view.w === w && view.h === h) return;
     view = { w, h };
     renderer.setSize(w, h, false);
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
     rt?.dispose(); dirRT?.dispose();
-    rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    // fewer samples at high density, where edges are already fine
+    rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: w > innerWidth * 1.4 ? 2 : 4 });
     dirRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
     uniforms.uView.value.set(w, h);
   }
@@ -404,18 +399,22 @@ export function createLivingStage(canvas) {
 
   return {
     get density() { return density; },
-    draw(time, world, offset, _pixelRatio, paused, extra = {}) {
+    // pixelRatio > 1 draws the cells at the screen's real density (one window);
+    // two windows pass 1, so their world coordinates match
+    draw(time, world, cssOffset, pixelRatio, paused, extra = {}) {
       if (disposed || !extra.scene) return false;
       ensureImage(extra.scene);
       if (imageFailed) return null;   // showing the still preview for good
       if (!image) return false;
-      const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-      const wd = { w: Math.max(w + offset, Math.round(world.w)), h: Math.max(h, Math.round(world.h)) };
+      const pr = Math.min(Math.max(1, +pixelRatio || 1), 2);
+      const cssW = Math.max(1, innerWidth), cssH = Math.max(1, innerHeight);
+      const w = Math.round(cssW * pr), h = Math.round(cssH * pr), offset = Math.round(cssOffset * pr);
+      const wd = { w: Math.max(w + offset, Math.round(world.w * pr)), h: Math.max(h, Math.round(world.h * pr)) };
       const k = worldKey(wd, extra.scene.id, density) + `:${offset}:${w}x${h}`;
       if (k !== key) {
         const now = performance.now();
         if (key && now - lastBuild < REBUILD_MS) return false;   // keep the last frame meanwhile
-        sizeTargets(w, h);
+        sizeTargets(w, h, cssW, cssH);
         build(wd, offset, extra.scene);
         key = k; lastBuild = now;
         guard.reset(); skipSample = true;
@@ -426,10 +425,11 @@ export function createLivingStage(canvas) {
       uniforms.uAmp.value = extra.scene.amp;
       uniforms.uPoolLift.value = extra.scene.poolLift;
       uniforms.uRelightMax.value = extra.scene.relightMax;
-      const hole = extra.hole;
-      cellU.uHoleOn.value = hole ? 1 : 0;
-      if (hole) cellU.uHole.value.set(...hole);
-      cellU.uBg.value.set(extra.scene.fixedPalette?.bg || '#000000');
+      uniforms.uShade.value = extra.scene.shade ?? 1;
+      cellU.uSat.value = extra.scene.sat ?? 0.97;
+      cellU.uGamma.value = extra.scene.gamma ?? 1;
+      cellU.uWarm.value = extra.scene.warm ?? 0;
+      cellU.uContrast.value = extra.scene.contrast ?? 1;
 
       renderer.setRenderTarget(rt);
       renderer.setClearColor(0x000000, 1);

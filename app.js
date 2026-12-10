@@ -11,7 +11,7 @@ const isSecond = params.get('monitor') === '2';
 const KEY = 'away_v7';
 const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...LIVING_SCENES.map(s => ({ ...s, kind: 'living' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
 const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0,
-  anim: 'still', scroll: 'none', speed: 140, font: 'inter' };
+  anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100 };
 const ANIMS = [['still', 'Still'], ['type', 'Type'], ['glitch', 'Glitch']];
 const SCROLLS = [['none', 'None'], ['left', '← Left'], ['right', 'Right →']];
 const FONTS = [['inter', 'Inter', "'Inter',sans-serif"], ['outfit', 'Outfit', "'Outfit',sans-serif"],
@@ -34,6 +34,8 @@ export function sanitize(raw) {
   if (!SCROLLS.some(([id]) => id === s.scroll)) s.scroll = DEFAULTS.scroll;
   if (!FONTS.some(([id]) => id === s.font)) s.font = DEFAULTS.font;
   s.speed = Number.isFinite(+s.speed) ? Math.min(400, Math.max(20, Math.round(+s.speed))) : DEFAULTS.speed;
+  // text size, as a percent of the size that suits the screen
+  s.size = Number.isFinite(+s.size) && s.size !== null && s.size !== '' ? Math.min(160, Math.max(60, Math.round(+s.size / 10) * 10)) : DEFAULTS.size;
   return s;
 }
 const sceneById = id => ALL.find(s => s.id === id);
@@ -131,16 +133,6 @@ addEventListener('pointerdown', e => {
   const w = world(); click[0] = (e.clientX + offset()) / w.w; click[1] = 1 - e.clientY / w.h; click[2] = performance.now() / 1000;
 });
 
-function holeRect() {
-  if (state.scroll !== 'none') {
-    const r = $('ticker').getBoundingClientRect();
-    return r.height ? [-40, r.top - 8, innerWidth + 40, r.bottom + 8] : null;
-  }
-  if (isSecond || !msg.textContent.trim()) return null;
-  const r = msg.getBoundingClientRect();
-  return r.width ? [r.left - 12, r.top - 8, r.right + 12, r.bottom + 8] : null;
-}
-
 const nowMs = () => state.paused ? state.pausedAtMs : Date.now();
 let lastDraw = 0, lost = false, stagePending = false;
 function frame(now) {
@@ -163,7 +155,7 @@ function frame(now) {
     const ratio = Math.min(secondSeen || isSecond ? 1 : devicePixelRatio || 1, 2);
     // a stage still loading (or rebuilding) has not drawn yet: keep asking, even when paused
     // (a stage that failed for good shows its still preview: nothing to wait for)
-    stagePending = !stages[scene.kind].failed && (!s || s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() }) === false);
+    stagePending = !stages[scene.kind].failed && (!s || s.draw(t, world(), offset(), ratio, state.paused, { scene }) === false);
   }
 }
 requestAnimationFrame(frame);
@@ -172,7 +164,7 @@ for (const id of ['bg', 'motion']) {
   $(id).addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
   $(id).addEventListener('webglcontextrestored', () => location.reload());
 }
-function layout() { ascii?.resize(); ascii?.setOffset(offset()); ascii?.setHole(holeRect()); redraw(); }
+function layout() { ascii?.resize(); ascii?.setOffset(offset()); redraw(); }
 addEventListener('resize', () => { fit(); layout(); announce(); });
 
 /* ── apply state to the page ── */
@@ -208,6 +200,8 @@ function apply() {
   document.body.dataset.scroll = state.scroll;
   $('speedRow').hidden = state.scroll === 'none';
   $('speed').value = state.speed; $('speedVal').textContent = state.speed;
+  root.setProperty('--scale', String(state.size / 100));
+  $('textSize').value = state.size; $('textSizeVal').textContent = state.size + '%';
   if (msg.textContent !== state.msg && document.activeElement !== msg) msg.textContent = state.msg;
   if (input.value !== state.msg && document.activeElement !== input) input.value = state.msg;
   fit();
@@ -215,7 +209,6 @@ function apply() {
 
   if (scene.kind === 'ascii') ascii?.setScene(SCENES.findIndex(s => s.id === state.scene));
   ascii?.setPalette(pal);
-  ascii?.setHole(holeRect());
 
   $('pauseBtn').firstChild.textContent = state.paused ? 'Play ' : 'Pause ';
   for (const b of document.querySelectorAll('#scenes [role=radio], #motions [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.scene);
@@ -260,6 +253,7 @@ $('anims').append(...ANIMS.map(([id, label]) => chip(id, label, { anim: id })));
 $('scrolls').append(...SCROLLS.map(([id, label]) => chip(id, label, { scroll: id })));
 $('fonts').append(...FONTS.map(([id, label, family]) => { const b = chip(id, label, { font: id }); b.style.fontFamily = family; return b; }));
 $('speed').addEventListener('input', e => commit({ speed: +e.target.value }));
+$('textSize').addEventListener('input', e => commit({ size: +e.target.value }));
 
 /* ── text motion ──
    Type, Glitch and the scrolling ticker all read the shared wall clock, so
@@ -268,10 +262,13 @@ const GLITCH = '!<>-_\\/[]{}=+*^?#~';
 function textAt(text, ms) {
   if (state.paused || state.anim === 'still' || !text) return text;
   if (state.anim === 'type') {
-    const n = text.length, k = Math.floor(ms / 80) % (n * 2 + 42);
-    if (k < n) return text.slice(0, k + 1) + '_';
-    if (k < n + 42) return text;
-    return text.slice(0, n * 2 + 41 - k) + '_';
+    // type at 150 ms a letter, hold 7 s, erase quickly, then a moment blank
+    const n = text.length, TYPE = 150, HOLD = 7000, ERASE = 45, BLANK = 1000;
+    const t = ms % (n * TYPE + HOLD + n * ERASE + BLANK);
+    if (t < n * TYPE) return text.slice(0, Math.floor(t / TYPE) + 1) + '_';
+    if (t < n * TYPE + HOLD) return text;
+    const e = t - n * TYPE - HOLD;
+    return e < n * ERASE ? text.slice(0, n - 1 - Math.floor(e / ERASE)) + '_' : '_';
   }
   const i = Math.floor((ms % 4200) / 52);   // glitch: scramble, then settle left to right
   if (i > text.length) return text;
@@ -309,6 +306,8 @@ function textFrame() {
   lastText = shown;
 }
 requestAnimationFrame(textFrame);
+// a font that finishes loading changes the text's width: measure again
+document.fonts?.addEventListener?.('loadingdone', () => { fit(); if (state.scroll !== 'none') buildTicker(); });
 msg.addEventListener('focus', () => { msg.textContent = state.msg; lastText = state.msg; });
 
 /* Thumbnails are drawn once per palette with short-lived renderers, one scene

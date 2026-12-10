@@ -12,13 +12,14 @@ const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
   .replace(/^import .*?;\n/gm, '')
   .replace(/^export function/gm, 'function');
 
-function app({ seed = {}, url = 'https://away.test/', reduced = false } = {}) {
+function app({ seed = {}, url = 'https://away.test/', reduced = false, before } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, sent = [], channels = [];
   w.HTMLCanvasElement.prototype.getContext = () => null;
   w.matchMedia = () => ({ matches: reduced });
   w.BroadcastChannel = class { constructor() { channels.push(this); } postMessage(m) { sent.push(m); } close() {} };
   for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
+  before?.(w);
   const ctx = dom.getInternalVMContext();
   Object.assign(ctx, ascii, motion, living);
   new vm.Script(source, { filename: 'app.js' }).runInContext(ctx);
@@ -105,7 +106,7 @@ test('bad saved state is repaired and the old studio message is kept', () => {
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter' });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100 });
   } finally { a.close(); }
   const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
   try {
@@ -224,5 +225,59 @@ test('a paused background whose stage failed is drawn once, not every frame', as
     await new Promise(r => setTimeout(r, 300));
     assert.equal(a.run('sceneById(away.state.scene).kind'), 'halftone');
     assert.equal(a.run('stagePending'), false);
+  } finally { a.close(); }
+});
+
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+
+test('the message has no shadow behind it', () => {
+  assert.doesNotMatch(css, /text-shadow/);
+});
+
+test('Type writes at a readable pace and holds the whole message', () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ msg: 'Be right back', anim: 'type' }) } });
+  try {
+    const at = ms => a.run(`textAt('Be right back', ${ms})`);
+    assert.ok(at(1000).replace('_', '').length <= 8, `one second in shows "${at(1000)}"`);
+    const whole = [];
+    for (let ms = 0; ms < 30000; ms += 100) whole.push(at(ms) === 'Be right back');
+    assert.ok(whole.filter(Boolean).length * 100 >= 5000, 'the whole message shows for at least 5 s');
+  } finally { a.close(); }
+});
+
+test('scrolling copies keep a clear gap and are measured again once a font loads', () => {
+  const gap = /#track \.item\{[^}]*padding-right:([\d.]+)em/.exec(css);
+  assert.ok(gap && +gap[1] >= 1.2, 'gap between copies');
+  let fonts;
+  const a = app({ seed: { away_v7: JSON.stringify({ msg: 'Be right back', scroll: 'left' }) },
+    before: w => { fonts = new w.EventTarget(); Object.defineProperty(w.document, 'fonts', { value: fonts }); } });
+  try {
+    const first = a.doc.querySelector('#track .item');
+    fonts.dispatchEvent(new a.w.Event('loadingdone'));
+    assert.notEqual(a.doc.querySelector('#track .item'), first);
+  } finally { a.close(); }
+});
+
+test('text size is a saved, synced setting with sensible limits', () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ size: 999 }) } });
+  try {
+    assert.equal(a.run('away.state.size'), 160);
+    const input = a.doc.getElementById('textSize');
+    input.value = '80'; input.dispatchEvent(new a.w.Event('input'));
+    assert.equal(a.run('away.state.size'), 80);
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--scale'), '0.8');
+    assert.ok(a.sent.some(m => m.type === 'state' && m.state.size === 80));
+    assert.equal(JSON.parse(a.w.localStorage.getItem('away_v7')).size, 80);
+  } finally { a.close(); }
+  const b = app({ seed: { away_v7: '{}' } });
+  try { assert.equal(b.run('away.state.size'), 100); } finally { b.close(); }
+});
+
+test('the ASCII backgrounds no longer darken a box behind the message', () => {
+  const a = app();
+  try {
+    a.doc.getElementById('msg').getBoundingClientRect = () => ({ left: 10, top: 10, right: 500, bottom: 100, width: 490, height: 90 });
+    a.run(`ascii = { resize() {}, setOffset() {}, setHole(h) { globalThis.lastHole = h; } }; layout();`);
+    assert.ok(a.run('globalThis.lastHole') == null);
   } finally { a.close(); }
 });
