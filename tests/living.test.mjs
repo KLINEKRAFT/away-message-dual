@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../living-scenes.js';
+
+test('living scene list and loop time', () => {
+  const s = L.LIVING_SCENES.find(x => x.id === 'sunlit-grass');
+  assert.equal(s.name, 'Sunlit Grass');
+  assert.deepEqual(s.fixedPalette, { bg: '#07130d', text: '#f3f7e6' });
+  assert.equal(L.livingPhase(0), 0);
+  assert.equal(L.livingPhase(12), 0);
+  assert.ok(Math.abs(L.livingPhase(3) - .25) < 1e-9);
+  // the app wraps time at 3600 s; the phase must not jump there
+  assert.ok(Math.abs(L.livingPhase(3599.999) - 1) < 1e-3 || L.livingPhase(3599.999) < 1e-3);
+  assert.equal(L.livingPhase(3600 % 3600), 0);
+  assert.ok(L.livingPhase(-1) >= 0 && L.livingPhase(-1) < 1);
+});
+
+test('cover crop keeps the centre for one and two screens', () => {
+  const one = L.coverCrop(1672, 941, 1920, 1080);
+  assert.equal(one.sw, 1672);
+  assert.ok(Math.abs(one.sh - 941) <= 1 && one.sx === 0 && one.sy <= 1);
+  const two = L.coverCrop(1672, 941, 3840, 1080);
+  assert.equal(two.sw, 1672);
+  assert.ok(Math.abs(two.sh - 1672 * 1080 / 3840) <= 1);
+  assert.ok(Math.abs(two.sy - (941 - two.sh) / 2) <= 1);
+  const tall = L.coverCrop(1672, 941, 1080, 1920);
+  assert.equal(tall.sh, 941);
+  assert.ok(Math.abs(tall.sx - (1672 - tall.sw) / 2) <= 1);
+});
+
+test('blade count follows shape, is capped and never zero', () => {
+  assert.equal(L.bladeCount(1920, 1080, 1), Math.round(97517 * 1920 / 1080));
+  assert.equal(L.bladeCount(3840, 2160, 1), L.bladeCount(1920, 1080, 1));
+  assert.equal(L.bladeCount(10240, 1440, 1), L.MAX_BLADES);
+  assert.ok(L.bladeCount(300, 200, .5) >= 1);
+  assert.ok(L.bladeCount(0, 0, 1) >= 1);
+  assert.equal(L.bladeScale(1080), 1);
+});
+
+test('blade layout is deterministic and a window is a slice of the world', () => {
+  const a = L.layoutBlades(3000, 1080, .5), b = L.layoutBlades(3000, 1080, .5);
+  assert.deepEqual(a.root, b.root);
+  assert.equal(a.root.length, a.count * 2);
+  assert.equal(a.param.length, a.count * 4);
+  const left = L.sliceBlades(a, 3000, 0, 1920), right = L.sliceBlades(a, 3000, 1920, 3000);
+  assert.ok(left.count < a.count && right.count < a.count);
+  assert.ok(left.count + right.count >= a.count);               // margins overlap at the join
+  for (let i = 0; i < right.count; i++) assert.ok(right.root[i * 2] * 3000 >= 1920 - a.maxLen);
+  // a blade kept by both windows is the same blade
+  const key = (l, i) => `${l.root[i * 2]},${l.root[i * 2 + 1]},${l.param[i * 4]}`;
+  const inLeft = new Set(Array.from({ length: left.count }, (_, i) => key(left, i)));
+  let shared = 0;
+  for (let i = 0; i < right.count; i++) if (inLeft.has(key(right, i))) shared++;
+  assert.ok(shared > 0);
+});
+
+test('density steps down only, and the guard ignores long gaps', () => {
+  assert.equal(L.nextDensity(1), .7);
+  assert.equal(L.nextDensity(.7), .5);
+  assert.equal(L.nextDensity(.5), .5);
+  const slow = L.createFrameGuard();
+  let fired = false;
+  for (let t = 0; t <= 5000; t += 60) fired = slow.sample(t) || fired;
+  assert.ok(fired);
+  const fast = L.createFrameGuard();
+  for (let t = 0; t <= 5000; t += 34) assert.equal(fast.sample(t), false);
+  // asleep for a minute between ordinary frames
+  const nap = L.createFrameGuard();
+  let t = 0, napFired = false;
+  for (let i = 0; i < 60; i++) napFired = nap.sample(t += 34) || napFired;
+  t += 60000;
+  for (let i = 0; i < 120; i++) napFired = nap.sample(t += 34) || napFired;
+  assert.equal(napFired, false);
+});
+
+test('density sharing survives a blocked or corrupt store', () => {
+  const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.equal(L.readDensity(throwing), 1);
+  assert.doesNotThrow(() => L.writeDensity(throwing, .7));
+  const m = new Map(), store = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  assert.equal(L.readDensity(store), 1);
+  L.writeDensity(store, .7, 1000);
+  assert.equal(L.readDensity(store, 2000), .7);
+  assert.equal(L.readDensity(store, 1000 + 13 * 3600 * 1000), 1);   // a new day starts at full detail
+  m.set(L.DENSITY_KEY, 'banana');
+  assert.equal(L.readDensity(store), 1);
+  assert.notEqual(L.worldKey({ w: 1920, h: 1080 }, 'sunlit-grass', 1), L.worldKey({ w: 3840, h: 1080 }, 'sunlit-grass', 1));
+});
