@@ -281,3 +281,28 @@ test('the ASCII backgrounds no longer darken a box behind the message', () => {
     assert.ok(a.run('globalThis.lastHole') == null);
   } finally { a.close(); }
 });
+
+test('Seagrass and Wheat Field sit on keys 7 and 8, by link, each with its own colours and preview', () => {
+  const a = app();
+  try {
+    for (const [k, id, bg, text] of [['7', 'seagrass', '#041a1c', '#e9f6f1'], ['8', 'wheat-field', '#1a1106', '#fbf3df']]) {
+      assert.ok(a.doc.querySelector(`#scenes [data-id=${id}]`), id);
+      key(a, k);
+      assert.equal(a.run('away.state.scene'), id);
+      assert.equal(a.doc.body.dataset.kind, 'living');
+      assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), bg);
+      assert.equal(a.doc.documentElement.style.getPropertyValue('--text'), text);
+      assert.match(a.doc.body.style.getPropertyValue('--still'), new RegExp(`scenes/${id}\\.webp`));
+      a.doc.querySelector('#palettes [data-id=night]').click();
+      assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), bg);
+    }
+    key(a, '6');
+    assert.equal(a.run('away.state.scene'), 'sunlit-grass');
+    key(a, '9');                                              // nothing on 9
+    assert.equal(a.run('away.state.scene'), 'sunlit-grass');
+  } finally { a.close(); }
+  for (const id of ['seagrass', 'wheat-field']) {
+    const linked = app({ url: `https://away.test/?scene=${id}` });
+    try { assert.equal(linked.run('away.state.scene'), id); } finally { linked.close(); }
+  }
+});
