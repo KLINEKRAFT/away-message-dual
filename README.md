@@ -20,15 +20,17 @@ A quiet away message for when you step out (lunch, appointments, meetings) over 
 - **Seagrass** (key 3): an underwater seagrass meadow that sways slowly, like a current rather than wind, in cool blue-greens.
 - **Wheat Field** (key 4): a golden wheat field at low sun, its flattened swirls rolling in a steady wind.
 
-**Motion**: Gradient Drift, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Nebula, Silk Flow, Liquid Marble, Heat Haze, Topo Glow, Northern Veil and Halftone Mono, from the original Motion Studio. They react to the pointer and to clicks.
+**Motion**: Gradient Drift, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Nebula, Silk Flow, Liquid Marble, Heat Haze, Topo Glow, Northern Veil and Halftone Mono, from the original Motion Studio. They react to the pointer and to clicks. Two newer ones: **Dither Clouds**, a slow bank of clouds drawn in ordered-dither dots and colored from your palette, and **Fluted Glass**, a ribbed glass pane whose ribs sway while the colors behind it drift.
 
-**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens four pickers: Main, Highlight and Shadow color the motions and Grass, and Text colors the message. It starts from the colors on screen, and your picks are kept and synced to the second screen. Halftone Mono keeps its own black-and-white look.
+**Fluted Glass picture**: with Fluted Glass chosen, press **Choose image** or drop a picture anywhere on the screen, and it shows through the glass, panning slowly. **Use colors instead** goes back to your palette. The picture is shrunk to 2560 px, kept after a reload and sent to the second screen.
+
+**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens four pickers: Main, Highlight and Shadow color the motions and Grass, and Text colors the message. It starts from the colors on screen, and your picks are kept and synced to the second screen. Type a name and press **Save** to keep a palette: it gets its own chip next to the others (up to 12), the pickers edit it while it is chosen, and **Delete** removes it. Halftone Mono keeps its own black-and-white look.
 
 ## How it works
 
 The ASCII scenes are drawn live in WebGL2 in two passes. The first pass works out a direction and a brightness for each cell; the second draws the stroke for each cell. Noise travels in a circle through 4D and every moving term repeats a whole number of times per loop, so the last frame flows straight into the first. Both windows read the same wall clock, so they always show the same frame without sending timing to each other.
 
-The motion scenes are the original WebGL shaders, sampled across the combined width of both screens. Halftone Mono and the image backgrounds load only when chosen. Without WebGL the page shows a still or the plain color.
+The motion scenes are the original WebGL shaders, sampled across the combined width of both screens. Halftone Mono, Dither Clouds, Fluted Glass and the image backgrounds load only when chosen. Without WebGL the page shows a still or the plain color.
 
 living-ascii itself is an offline tool: it takes a still image (grass, wheat, fur and so on) and renders it into an MP4 loop. Sunlit Grass is a live port of it: the same image analysis, blades, direction pass and stroke glyphs, run in the browser on a seeded layout so it fits any screen and can span two without a video file.
 
@@ -36,7 +38,7 @@ living-ascii itself is an offline tool: it takes a still image (grass, wheat, fu
 
 Put the photo in `public/living/`, add an entry to `LIVING_SCENES` in `living-scenes.js` (name, image, light direction in degrees, colors), and add a still preview in `public/scenes/`. Optional settings tune the look: `amp` (sway), `poolLift` and `relightMax` (how bright the moving light gets), `glint` (the sparkle on blade tips, 0 to 1), and the color grade `sat`, `gamma`, `warm`, `shade` and `contrast`. A photo with pale flat areas or bright highlights needs `glint` and `poolLift` lowered, or white streaks flash through it. Photos with a clear direction to the texture, light and shade, and no single subject work best.
 
-Credits: Sunlit Grass and the whole-number loop idea are adapted from [living-ascii](https://github.com/yusen-dev/living-ascii), Copyright (c) 2026 Yusen, MIT License. The looping 4D noise is adapted from Scrolltide's *Paper ASCII* shader.
+Credits: Sunlit Grass and the whole-number loop idea are adapted from [living-ascii](https://github.com/yusen-dev/living-ascii), Copyright (c) 2026 Yusen, MIT License. The looping 4D noise is adapted from Scrolltide's *Paper ASCII* shader. Dither Clouds is adapted from [dither-clouds](https://github.com/WallyMagill/dither-clouds), Copyright (c) 2026 Wally Magill, MIT License. Fluted Glass is adapted from [Paper Shaders](https://github.com/paper-design/shaders), Apache License 2.0.
 
 ## Run
 
