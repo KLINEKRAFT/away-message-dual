@@ -22,6 +22,16 @@ export const LIVING_SCENES = [{
   // colour grade toward the living-ascii reference: softer, yellower greens
   sat: 0.62, gamma: 0.84, warm: 0.07, shade: 0.75, contrast: 1.2,
   fixedPalette: { bg: '#07130d', text: '#f3f7e6' },
+}, {
+  id: 'seagrass', name: 'Seagrass',
+  img: '/living/seagrass.webp', still: '/scenes/seagrass.webp',
+  wind: 'auto', light: 90, amp: 1.2, poolLift: 0.25, relightMax: 1.2,
+  fixedPalette: { bg: '#041a1c', text: '#e9f6f1' },
+}, {
+  id: 'wheat-field', name: 'Wheat Field',
+  img: '/living/wheat-field.webp', still: '/scenes/wheat-field.webp',
+  wind: 'auto', light: 50, amp: 1.6, poolLift: 0.3, relightMax: 1.2,
+  fixedPalette: { bg: '#1a1106', text: '#fbf3df' },
 }];
 
 /** Loop position in [0, 1) for a time in seconds. */

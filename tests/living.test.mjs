@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import * as L from '../living-scenes.js';
 
 test('living scene list and loop time', () => {
@@ -152,22 +153,7 @@ test('the guard steps down a very slow machine, but not for one hitch', () => {
   assert.equal(hitchFired, false);
 });
 
-test('Sunlit Grass highlight controls stay within their ranges', () => {
-  const s = L.LIVING_SCENES[0];
-  assert.ok(s.poolLift > 0 && s.poolLift <= 1);
-  assert.ok(s.relightMax >= 1 && s.relightMax <= 2);
-  assert.ok(s.light >= 0 && s.light < 360);
-});
 
-test('Sunlit Grass colour grade and sway stay within their ranges', () => {
-  const s = L.LIVING_SCENES[0];
-  assert.ok(s.sat > 0.4 && s.sat <= 1, 'sat');
-  assert.ok(s.gamma >= 0.6 && s.gamma <= 1, 'gamma');
-  assert.ok(s.warm >= 0 && s.warm <= 0.3, 'warm');
-  assert.ok(s.amp >= 1 && s.amp <= 2.5, 'amp');
-  assert.ok(s.shade >= 0.5 && s.shade <= 1, 'shade');
-  assert.ok(s.contrast >= 1 && s.contrast <= 1.6, 'contrast');
-});
 
 test('the guard keeps full detail on a healthy 60 Hz or 30 Hz screen behind the 30 fps gate', () => {
   // the app draws only when 1000/30 ms have passed; rAF timestamps jitter a little
@@ -197,4 +183,37 @@ test('a tab hidden for a few seconds is not counted as slowness', () => {
   for (let i = 0; i < 200; i++) fired = guard.sample(t += 34) || fired;
   assert.equal(fired, false);
   stop();
+});
+
+test('three image scenes, each with its files and colours', () => {
+  assert.deepEqual(L.LIVING_SCENES.map(s => s.id), ['sunlit-grass', 'seagrass', 'wheat-field']);
+  assert.deepEqual(L.LIVING_SCENES.map(s => s.name), ['Sunlit Grass', 'Seagrass', 'Wheat Field']);
+  for (const s of L.LIVING_SCENES) {
+    assert.equal(s.img, `/living/${s.id}.webp`);
+    assert.equal(s.still, `/scenes/${s.id}.webp`);
+    assert.ok(existsSync(new URL('../public' + s.img, import.meta.url)), s.img);
+    assert.ok(existsSync(new URL('../public' + s.still, import.meta.url)), s.still);
+    assert.match(s.fixedPalette.bg, /^#[0-9a-f]{6}$/);
+    assert.match(s.fixedPalette.text, /^#[0-9a-f]{6}$/);
+  }
+  const by = id => L.LIVING_SCENES.find(s => s.id === id);
+  assert.deepEqual(by('seagrass').fixedPalette, { bg: '#041a1c', text: '#e9f6f1' });
+  assert.deepEqual(by('wheat-field').fixedPalette, { bg: '#1a1106', text: '#fbf3df' });
+});
+
+test('every image scene keeps its light, grade and sway within range', () => {
+  for (const s of L.LIVING_SCENES) {
+    assert.ok(s.poolLift > 0 && s.poolLift <= 1, `${s.id} poolLift`);
+    assert.ok(s.relightMax >= 1 && s.relightMax <= 2, `${s.id} relightMax`);
+    assert.ok(s.light >= 0 && s.light < 360, `${s.id} light`);
+    assert.ok(s.amp >= 0.8 && s.amp <= 2.5, `${s.id} amp`);
+    assert.ok((s.sat ?? 0.97) > 0.4 && (s.sat ?? 0.97) <= 1.2, `${s.id} sat`);
+    assert.ok((s.gamma ?? 1) >= 0.6 && (s.gamma ?? 1) <= 1.2, `${s.id} gamma`);
+    assert.ok((s.warm ?? 0) >= -0.3 && (s.warm ?? 0) <= 0.3, `${s.id} warm`);
+    assert.ok((s.shade ?? 1) >= 0.5 && (s.shade ?? 1) <= 1, `${s.id} shade`);
+    assert.ok((s.contrast ?? 1) >= 1 && (s.contrast ?? 1) <= 1.6, `${s.id} contrast`);
+  }
+  // Sunlit Grass is pinned: this plan must not retune it
+  const g = L.LIVING_SCENES[0];
+  assert.deepEqual([g.light, g.amp, g.poolLift, g.relightMax, g.sat, g.gamma, g.warm, g.shade, g.contrast], [45, 2, 0.6, 1.5, 0.62, 0.84, 0.07, 0.75, 1.2]);
 });
