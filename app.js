@@ -1,5 +1,6 @@
 import { SCENES, PALETTES, loopPhase, hexToRgb, createAsciiRenderer } from './ascii.js';
 import { MOTION_SCENES, createMotionRenderer } from './motion.js';
+import { LIVING_SCENES } from './living-scenes.js';
 
 /* ── state ──
    One small object, saved to localStorage and shared with the other window
@@ -8,7 +9,7 @@ import { MOTION_SCENES, createMotionRenderer } from './motion.js';
 const params = new URLSearchParams(location.search);
 const isSecond = params.get('monitor') === '2';
 const KEY = 'away_v7';
-const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
+const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...LIVING_SCENES.map(s => ({ ...s, kind: 'living' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
 const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0,
   anim: 'still', scroll: 'none', speed: 140, font: 'inter' };
 const ANIMS = [['still', 'Still'], ['type', 'Type'], ['glitch', 'Glitch']];
@@ -36,6 +37,8 @@ export function sanitize(raw) {
   return s;
 }
 const sceneById = id => ALL.find(s => s.id === id);
+// the top row of the editor, and the number keys: ASCII, then living images
+const ROW = ALL.filter(s => s.kind === 'ascii' || s.kind === 'living');
 const findScene = q => q && ALL.find(s => s.id === q || s.id === 'm-' + q || s.name.toLowerCase() === q.toLowerCase());
 
 function load() {
@@ -110,8 +113,8 @@ let ascii = null, motion = null;
 try { ascii = createAsciiRenderer($('bg')); } catch (err) { console.warn('ASCII backgrounds unavailable', err); }
 try { motion = createMotionRenderer($('motion')); } catch (err) { console.warn('Motion backgrounds unavailable', err); }
 
-const stages = { halftone: { make: 'createHalftoneStage' }, saturn: { make: 'createSaturnStage' } };
-const loaders = { halftone: () => import('./halftone-stage.js'), saturn: () => import('./saturn-stage.js') };
+const stages = { halftone: { make: 'createHalftoneStage' }, saturn: { make: 'createSaturnStage' }, living: { make: 'createLivingStage' } };
+const loaders = { halftone: () => import('./halftone-stage.js'), saturn: () => import('./saturn-stage.js'), living: () => import('./living-stage.js') };
 function stage(kind) {
   const s = stages[kind];
   if (!s.promise) s.promise = loaders[kind]().then(m => { s.api = m[s.make]($(kind)); if (!s.api) throw new Error('WebGL2 unavailable'); })
@@ -156,7 +159,7 @@ function frame(now) {
   else {
     const s = stage(scene.kind);
     const ratio = Math.min(secondSeen || isSecond ? 1 : devicePixelRatio || 1, 2);
-    if (s) s.draw(t, world(), offset(), ratio, state.paused);
+    if (s) s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() });
   }
 }
 requestAnimationFrame(frame);
@@ -182,9 +185,10 @@ function fit() {
 function apply() {
   const scene = sceneById(state.scene), pal = palette();
   const fixed = !!scene.fixedPalette;
+  const own = typeof scene.fixedPalette === 'object' ? scene.fixedPalette : FIXED;
   const root = document.documentElement.style;
-  root.setProperty('--bg', fixed ? FIXED.bg : pal.bg);
-  root.setProperty('--text', fixed ? FIXED.text : pal.text);
+  root.setProperty('--bg', fixed ? own.bg : pal.bg);
+  root.setProperty('--text', fixed ? own.text : pal.text);
   root.setProperty('--accent', pal.accent);
   document.body.dataset.palette = pal.id;
   document.body.dataset.kind = scene.kind;
@@ -225,13 +229,13 @@ function tile(s, i) {
   b.type = 'button'; b.className = 'tile'; b.setAttribute('role', 'radio'); b.dataset.id = s.id;
   b.innerHTML = `<span class="thumb" aria-hidden="true"><canvas width="192" height="120"></canvas></span><span class="name"></span>`;
   b.querySelector('.name').textContent = s.name;
-  if (s.kind === 'ascii') b.querySelector('.name').dataset.key = i + 1;
+  if (ROW.includes(s)) b.querySelector('.name').dataset.key = i + 1;
   if (s.still) b.querySelector('.thumb').style.backgroundImage = `url(${s.still})`;
   b.onclick = () => commit({ scene: s.id });
   return b;
 }
-$('scenes').append(...ALL.filter(s => s.kind === 'ascii').map(tile));
-$('motions').append(...ALL.filter(s => s.kind !== 'ascii').map(tile));
+$('scenes').append(...ROW.map(tile));
+$('motions').append(...ALL.filter(s => !ROW.includes(s)).map(tile));
 $('palettes').append(...PALETTES.map(p => {
   const b = document.createElement('button');
   b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.id = p.id;
@@ -366,7 +370,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.body.classList.contains('open')) { togglePanel(false); return; }
   if (e.target.closest?.('input,textarea,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  const scene = /^[1-9]$/.test(k) && SCENES[+k - 1];
+  const scene = /^[1-9]$/.test(k) && ROW[+k - 1];
   if (k === 'm') togglePanel();
   else if (k === 'f') toggleFullscreen();
   else if (k === 'c' || k === ' ') togglePause();
