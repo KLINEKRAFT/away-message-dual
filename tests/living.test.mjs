@@ -115,3 +115,24 @@ test('image analysis finds which way the texture runs', () => {
   assert.ok(flat.data.every(Number.isFinite));
   assert.equal(Math.max(...flat.tint), 1);
 });
+
+import * as G from '../living-glyphs.js';
+
+test('glyph atlas has 10 ramp glyphs and 32 strokes of even weight', () => {
+  const a = G.buildGlyphAtlas();
+  assert.equal(a.count, 42);
+  assert.equal(a.strokes, 10);
+  assert.equal(a.width, 42 * 5);
+  assert.equal(a.height, 7);
+  assert.equal(a.data.length, a.width * a.height * 4);
+  assert.equal(a.covers[0], 0);                                   // the space
+  const lit = i => Math.round(a.covers[i] * 35);
+  for (let w = 0; w < 4; w++) {
+    for (let b = 1; b < 8; b++) assert.ok(Math.abs(lit(10 + w * 8 + b) - G.WEIGHT_TARGETS[w]) <= 2, `weight ${w} angle ${b}`);
+    assert.ok(lit(10 + w * 8) > 0);                               // horizontal may fall short of the target, never empty
+  }
+  const mean = w => [0, 1, 2, 3, 4, 5, 6, 7].reduce((s, b) => s + a.covers[10 + w * 8 + b], 0) / 8;
+  assert.ok(mean(0) < mean(1) && mean(1) < mean(2) && mean(2) < mean(3));
+  // strokes never touch the cell's last column, so neighbours do not join
+  for (let g = 10; g < 42; g++) for (let y = 0; y < 7; y++) assert.equal(a.data[(y * a.width + g * 5 + 4) * 4], 0);
+});
