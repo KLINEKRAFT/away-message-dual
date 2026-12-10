@@ -25,11 +25,20 @@ export function bayer(n) {
 }
 
 const luma = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
-/** Five inks for Dither Clouds, dark sky to bright crown: the three colors
-    sorted by lightness, with a step between each pair. */
+/** Five inks for Dither Clouds, sky to bright crown: main, highlight and
+    shadow sorted by lightness, with a step between each pair. With a fourth
+    color, the background, the sky takes it and the clouds take the rest. */
 export function cloudInks(colors) {
   const [d, m, l] = colors.slice(0, 3).map(rgb).sort((a, b) => luma(a) - luma(b));
-  return [d, mix(d, m, .5), m, mix(m, l, .5), l];
+  return colors[3] ? [rgb(colors[3]), d, m, mix(m, l, .5), l] : [d, mix(d, m, .5), m, mix(m, l, .5), l];
+}
+
+/** Halftone Mono's five tones from the palette, in its own order: paper and
+    paper shade from the lightest colors, ink and ink shade from the darkest,
+    then the tint its highlights lean towards. */
+export function halftoneInks(colors) {
+  const [a, b, c, d] = colors.slice(0, 4).map(rgb).sort((x, y) => luma(x) - luma(y));
+  return [d, mix(d, c, .25), a, mix(a, b, .5), mix(b, c, .5)];
 }
 
 /** UV scale that makes an image of aspect `image` cover a world of aspect `world`. */

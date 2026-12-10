@@ -1,4 +1,4 @@
-import { SCENES, PALETTES, loopPhase, hexToRgb, customPalette, createAsciiRenderer } from './ascii.js';
+import { SCENES, PALETTES, loopPhase, hexToRgb, customPalette, paletteColors, createAsciiRenderer } from './ascii.js';
 import { MOTION_SCENES, createMotionRenderer } from './motion.js';
 import { LIVING_SCENES } from './living-scenes.js';
 
@@ -28,18 +28,20 @@ export function sanitize(raw) {
   if (typeof s.msg !== 'string') s.msg = DEFAULTS.msg;
   s.msg = s.msg.slice(0, 140);
   if (!ALL.some(x => x.id === s.scene)) s.scene = DEFAULTS.scene;
-  // custom colors: main, highlight, shadow (for the motions), then text
-  const seed = [...PALETTES[0].motion, PALETTES[0].text];
+  // custom colors: main, highlight, shadow (for the motions), text, then background
+  const seed = paletteColors(PALETTES[0]);
   const hex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
-  s.colors = Array.isArray(s.colors) && s.colors.length === 4
-    ? s.colors.map((c, i) => hex(c) ? c.toLowerCase() : seed[i]) : null;
+  // colors kept before the Background picker have four: give them the background they showed
+  const five = cs => cs.length === 4 ? [...cs, customPalette(cs).bg] : cs;
+  s.colors = Array.isArray(s.colors) && (s.colors.length === 4 || s.colors.length === 5)
+    ? five(s.colors.map((c, i) => hex(c) ? c.toLowerCase() : seed[i])) : null;
   // saved palettes: named custom colors, up to 12
   const seen = new Set();
   s.saved = (Array.isArray(s.saved) ? s.saved : []).filter(p => p && typeof p === 'object'
     && typeof p.id === 'string' && /^u-[a-z0-9-]{1,24}$/.test(p.id) && !seen.has(p.id) && seen.add(p.id)
     && typeof p.name === 'string' && p.name.trim()
-    && Array.isArray(p.colors) && p.colors.length === 4 && p.colors.every(hex))
-    .slice(0, MAX_SAVED).map(p => ({ id: p.id, name: p.name.trim().slice(0, 24), colors: p.colors.map(c => c.toLowerCase()) }));
+    && Array.isArray(p.colors) && (p.colors.length === 4 || p.colors.length === 5) && p.colors.every(hex))
+    .slice(0, MAX_SAVED).map(p => ({ id: p.id, name: p.name.trim().slice(0, 24), colors: five(p.colors.map(c => c.toLowerCase())) }));
   if (s.palette !== 'custom' && !PALETTES.some(x => x.id === s.palette) && !s.saved.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
   if (s.palette === 'custom' && !s.colors) s.colors = seed;
   s.paused = !!s.paused;
@@ -183,7 +185,6 @@ function layout() { ascii?.resize(); ascii?.setOffset(offset()); redraw(); }
 addEventListener('resize', () => { fit(); layout(); announce(); });
 
 /* ── apply state to the page ── */
-const FIXED = { bg: '#f2f0ea', text: '#151515' };
 const savedPalette = () => state.saved.find(p => p.id === state.palette);
 function palette() {
   if (state.palette === 'custom') return customPalette(state.colors);
@@ -200,8 +201,8 @@ function fit() {
 
 function apply() {
   const scene = sceneById(state.scene), pal = palette();
-  const fixed = !!scene.fixedPalette;
-  const own = typeof scene.fixedPalette === 'object' ? scene.fixedPalette : FIXED;
+  // Sunlit Grass, Seagrass and Wheat Field bring their own background and text colors
+  const own = scene.fixedPalette, fixed = !!own;
   const root = document.documentElement.style;
   root.setProperty('--bg', fixed ? own.bg : pal.bg);
   root.setProperty('--text', fixed ? own.text : pal.text);
@@ -279,7 +280,7 @@ $('palettes').append(...PALETTES.map(p => {
 const custom = swatch('custom', 'Custom', () => {
   if (state.palette === 'custom') return;
   const p = palette();
-  commit({ palette: 'custom', colors: state.colors || [...p.motion, p.text] });
+  commit({ palette: 'custom', colors: state.colors || paletteColors(p) });
 });
 custom.querySelector('.dot').id = 'customDot';
 $('palettes').append(custom);

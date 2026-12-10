@@ -1,4 +1,5 @@
 import componentSource from './components/HalftoneMono.tsx?raw';
+import { halftoneInks } from './stage-utils.js';
 
 // The React component is the source of truth. Decode only its template-literal
 // escapes, exactly as JavaScript would, without rewriting or reformatting GLSL.
@@ -9,7 +10,12 @@ function shaderSource(name) {
 }
 
 export const vertexSource = shaderSource('VERTEX_SHADER');
-export const fragmentSource = shaderSource('FRAGMENT_SHADER');
+// The one change to the GLSL: its five fixed tones become uniforms, so the
+// halftone is printed in the chosen palette instead of cream and black.
+export const fragmentSource = shaderSource('FRAGMENT_SHADER')
+  .replace(/#define PAL_0 vec3\([^)]*\)/, 'uniform vec3 u_pal[5];\n#define PAL_0 u_pal[0]')
+  .replace(/#define PAL_(\d) vec3\([^)]*\)/g, '#define PAL_$1 u_pal[$1]');
+if (!fragmentSource.includes('u_pal[4]')) throw new Error('Halftone Mono: palette tones not found');
 const period = Number(componentSource.match(/const PERIOD = ([\d.]+);/)[1]);
 const seed = Number(componentSource.match(/const SEED = ([\d.]+);/)[1]);
 
@@ -54,7 +60,7 @@ export function createHalftoneStage(canvas) {
       }
       vao = gl.createVertexArray();
       if (!vao) throw new Error('Unable to allocate a vertex array');
-      uniforms = Object.fromEntries(['resolution', 'time', 'progress', 'period', 'seed']
+      uniforms = Object.fromEntries(['resolution', 'time', 'progress', 'period', 'seed', 'pal']
         .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]));
       lastFrame = '';
     } catch (error) {
@@ -85,7 +91,7 @@ export function createHalftoneStage(canvas) {
   canvas.addEventListener('webglcontextrestored', contextRestored);
 
   return {
-    draw(time, world, offset, pixelRatio) {
+    draw(time, world, offset, pixelRatio, paused, extra = {}) {
       if (lost || disposed) return;
       const maxSize = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
       const ratio = Math.min(pixelRatio, maxSize / world.w, maxSize / world.h);
@@ -95,7 +101,8 @@ export function createHalftoneStage(canvas) {
       canvas.style.height = world.h + 'px';
       canvas.style.left = -offset + 'px';
       const progress = ((time % period) + period) % period / period;
-      const frame = `${width},${height},${progress}`;
+      const colors = extra.colors || ['#5f8f3a', '#d8ec8a', '#0d2216', '#030a06'];
+      const frame = `${width},${height},${progress},${colors}`;
       if (frame === lastFrame) return;
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -112,6 +119,7 @@ export function createHalftoneStage(canvas) {
       gl.uniform1f(uniforms.progress, progress);
       gl.uniform1f(uniforms.period, period);
       gl.uniform1f(uniforms.seed, seed);
+      gl.uniform3fv(uniforms.pal, halftoneInks(colors).flat());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       canvas.dataset.ready = 'true';
       lastFrame = frame;

@@ -37,7 +37,7 @@ test('every scene and palette loops on the shared wall clock', () => {
   for (const p of ascii.PALETTES) {
     for (const c of [p.bg, p.accent, p.text, ...p.ramp, ...p.motion]) assert.match(c, /^#[0-9a-f]{6}$/);
     assert.equal(p.ramp.length, 4);
-    assert.equal(p.motion.length, 3);
+    assert.equal(p.motion.length, 4);
   }
 });
 
@@ -48,7 +48,7 @@ test('the old motion scenes are all back, each with shader source or a stage', (
   for (const id of ['m-gradient-drift', 'm-aurora', 'm-silk-flow', 'm-contour-lines', 'm-halftone-mono']) assert.ok(ids.includes(id), id);
   for (const s of motion.MOTION_SCENES) {
     assert.match(s.id, /^m-[a-z-]+$/);
-    if (s.stage) assert.ok(s.fixedPalette || ['clouds', 'glass'].includes(s.stage), s.id);
+    if (s.stage) assert.ok(!s.fixedPalette, s.id);
     else assert.match(s.src, /void main/);
   }
 });
@@ -201,12 +201,13 @@ test('Sunlit Grass sits with the ASCII backgrounds, on key 2 and by link, with i
   try { assert.equal(linked.run('away.state.scene'), 'sunlit-grass'); } finally { linked.close(); }
 });
 
-test('a saved Sunlit Grass scene survives reload, and Halftone keeps its cream and ink', () => {
+test('a saved Sunlit Grass scene survives reload, and Halftone takes the palette', () => {
   const a = app({ seed: { away_v7: JSON.stringify({ scene: 'sunlit-grass' }) } });
   try {
     assert.equal(a.run('away.state.scene'), 'sunlit-grass');
     a.doc.querySelector('#motions [data-id=m-halftone-mono]').click();
-    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#f2f0ea');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), ascii.PALETTES[0].bg);
+    assert.equal(a.doc.getElementById('fixedNote').hidden, true);
   } finally { a.close(); }
 });
 
@@ -333,13 +334,13 @@ test('the editor says Color, not Colour', () => {
   try { assert.equal(a.doc.querySelector('#palettes').closest('section').querySelector('.lbl').textContent, 'Color'); } finally { a.close(); }
 });
 
-test('custom palettes are well formed for any four colors', () => {
-  for (const colors of [['#155742', '#efe6d0', '#0b2a20', '#f5f1e6'], ['#ffffff', '#ffffff', '#ffffff', '#000000'], ['#000000', '#000000', '#000000', '#ffffff']]) {
+test('custom palettes are well formed for any five colors', () => {
+  for (const colors of [['#155742', '#efe6d0', '#0b2a20', '#f5f1e6', '#05140f'], ['#ffffff', '#ffffff', '#ffffff', '#000000', '#ffffff'], ['#000000', '#000000', '#000000', '#ffffff', '#000000']]) {
     const p = ascii.customPalette(colors);
     assert.equal(p.id, 'custom');
     for (const c of [p.bg, p.accent, p.text, ...p.ramp, ...p.motion]) assert.match(c, /^#[0-9a-f]{6}$/);
     assert.equal(p.ramp.length, 4);
-    assert.deepEqual(p.motion, colors.slice(0, 3));
+    assert.deepEqual(p.motion, [...colors.slice(0, 3), colors[4]]);
     assert.equal(p.text, colors[3]);
   }
 });
@@ -355,16 +356,21 @@ test('Custom color starts from the current palette, and its pickers color the mo
     a.doc.querySelector('#palettes [data-id=custom]').click();
     const forest = ascii.PALETTES.find(p => p.id === 'forest');
     assert.equal(a.run('away.state.palette'), 'custom');
-    assert.deepEqual([...a.run('away.state.colors')], [...forest.motion, forest.text]);
+    assert.deepEqual([...a.run('away.state.colors')], [...forest.motion.slice(0, 3), forest.text, forest.motion[3]]);
     assert.equal(picker().hidden, false);
     const inputs = [...picker().querySelectorAll('input[type=color]')];
-    assert.equal(inputs.length, 4);
+    assert.equal(inputs.length, 5);
     assert.equal(inputs[0].value, forest.motion[0]);
     inputs[0].value = '#155742'; inputs[0].dispatchEvent(new a.w.Event('input', { bubbles: true }));
     inputs[3].value = '#efe6d0'; inputs[3].dispatchEvent(new a.w.Event('input', { bubbles: true }));
     assert.equal(a.run('palette().motion[0]'), '#155742');
     assert.equal(a.doc.documentElement.style.getPropertyValue('--text'), '#efe6d0');
-    assert.deepEqual([...a.sent.at(-1).state.colors], ['#155742', forest.motion[1], forest.motion[2], '#efe6d0']);
+    assert.deepEqual([...a.sent.at(-1).state.colors], ['#155742', forest.motion[1], forest.motion[2], '#efe6d0', forest.motion[3]]);
+    // the fifth picker is the background, for the motions and behind the message
+    inputs[4].value = '#221133'; inputs[4].dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    assert.equal(a.run('palette().motion[3]'), '#221133');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#221133');
+    assert.match(inputs[4].parentElement.textContent, /Background/);
     // picks are kept when you leave Custom and come back
     a.doc.querySelector('#palettes [data-id=night]').click();
     assert.equal(picker().hidden, true);
@@ -381,11 +387,16 @@ test('saved custom colors are checked, and a custom palette without colors gets 
   const a = app({ seed: { away_v7: '{"palette":"custom","colors":["red","#12","#000000","#ffffff"]}' } });
   try {
     const colors = [...a.run('away.state.colors')];
-    assert.equal(colors.length, 4);
+    assert.equal(colors.length, 5);
     for (const c of colors) assert.match(c, /^#[0-9a-f]{6}$/);
   } finally { a.close(); }
   const b = app({ seed: { away_v7: '{"palette":"custom","colors":["#ABCDEF","#000000","#111111","#ffffff"]}' } });
-  try { assert.deepEqual([...b.run('away.state.colors')], ['#abcdef', '#000000', '#111111', '#ffffff']); } finally { b.close(); }
+  // four colors from before the Background picker get a background made from the shadow
+  try {
+    const colors = [...b.run('away.state.colors')];
+    assert.deepEqual(colors.slice(0, 4), ['#abcdef', '#000000', '#111111', '#ffffff']);
+    assert.equal(colors[4], ascii.customPalette(['#abcdef', '#000000', '#111111', '#ffffff']).bg);
+  } finally { b.close(); }
 });
 
 test('a custom palette can be saved by name, chosen again, edited and deleted', () => {
@@ -447,7 +458,7 @@ test('saving needs a name, and saved palettes are checked and capped', () => {
   try {
     const saved = b.run('away.state.saved');
     assert.equal(saved.length, 12);
-    for (const p of saved) { assert.match(p.id, /^u-/); assert.equal(typeof p.name, 'string'); assert.equal(p.colors.length, 4); }
+    for (const p of saved) { assert.match(p.id, /^u-/); assert.equal(typeof p.name, 'string'); assert.equal(p.colors.length, 5); }
     assert.equal(b.run('away.state.palette'), 'u-3');
   } finally { b.close(); }
   const c = app({ seed: { away_v7: JSON.stringify({ palette: 'u-gone' }) } });
