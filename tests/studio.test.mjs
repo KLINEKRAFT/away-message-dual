@@ -44,11 +44,11 @@ test('every scene and palette loops on the shared wall clock', () => {
 test('the old motion scenes are all back, each with shader source or a stage', () => {
   const ids = motion.MOTION_SCENES.map(s => s.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 14);
+  assert.equal(ids.length, 16);
   for (const id of ['m-gradient-drift', 'm-aurora', 'm-silk-flow', 'm-contour-lines', 'm-halftone-mono']) assert.ok(ids.includes(id), id);
   for (const s of motion.MOTION_SCENES) {
     assert.match(s.id, /^m-[a-z-]+$/);
-    if (s.stage) assert.ok(s.fixedPalette);
+    if (s.stage) assert.ok(s.fixedPalette || ['clouds', 'glass'].includes(s.stage), s.id);
     else assert.match(s.src, /void main/);
   }
 });
@@ -452,4 +452,47 @@ test('saving needs a name, and saved palettes are checked and capped', () => {
   } finally { b.close(); }
   const c = app({ seed: { away_v7: JSON.stringify({ palette: 'u-gone' }) } });
   try { assert.equal(c.run('away.state.palette'), 'meadow'); } finally { c.close(); }
+});
+
+test('the new stages have canvases, and follow the color picker', () => {
+  const a = app();
+  try {
+    for (const [id, kind] of [['m-dither-clouds', 'clouds'], ['m-fluted-glass', 'glass']]) {
+      assert.ok(a.doc.getElementById(kind), `#${kind} canvas`);
+      a.doc.querySelector(`#motions [data-id=${id}]`).click();
+      assert.equal(a.doc.body.dataset.kind, kind);
+      a.doc.querySelector('#palettes [data-id=forest]').click();
+      assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), ascii.PALETTES.find(p => p.id === 'forest').bg);
+      assert.equal(a.doc.getElementById('fixedNote').hidden, true);
+    }
+  } finally { a.close(); }
+});
+
+test('Fluted Glass takes a dropped-in image, shares it with the second screen, and can go back to colors', () => {
+  const a = app();
+  try {
+    const box = a.doc.getElementById('glassImage');
+    assert.equal(box.hidden, true);
+    a.doc.querySelector('#motions [data-id=m-fluted-glass]').click();
+    assert.equal(box.hidden, false);
+    assert.equal(a.doc.getElementById('glassClear').hidden, true);
+    const url = 'data:image/jpeg;base64,AAAA';
+    a.run(`setGlassImage(${JSON.stringify(url)})`);
+    assert.equal(a.w.localStorage.getItem('away_glass_image'), url);
+    assert.ok(a.sent.some(m => m.type === 'glass-image' && m.data === url));
+    assert.equal(a.run('glassImage'), url);
+    assert.equal(a.doc.getElementById('glassClear').hidden, false);
+    a.doc.getElementById('glassClear').click();
+    assert.equal(a.w.localStorage.getItem('away_glass_image'), null);
+    assert.equal(a.run('glassImage'), null);
+    assert.ok(a.sent.some(m => m.type === 'glass-image' && m.data === null));
+  } finally { a.close(); }
+  const second = app({ url: 'https://away.test/?monitor=2', seed: { away_glass_image: 'data:image/png;base64,BBBB' } });
+  try {
+    assert.equal(second.run('glassImage'), 'data:image/png;base64,BBBB');
+    second.receive({ type: 'glass-image', data: 'data:image/png;base64,CCCC' });
+    assert.equal(second.run('glassImage'), 'data:image/png;base64,CCCC');
+    second.receive({ type: 'glass-image', data: 'javascript:alert(1)' });
+    assert.equal(second.run('glassImage'), 'data:image/png;base64,CCCC', 'only image data URLs are accepted');
+  } finally { second.close(); }
 });

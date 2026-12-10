@@ -64,6 +64,8 @@ const EXTRA = [
 export const MOTION_SCENES = [
   ...BASE, ...EXTRA,
   { name: 'Halftone Mono', stage: 'halftone', fixedPalette: true },
+  { name: 'Dither Clouds', stage: 'clouds' },
+  { name: 'Fluted Glass', stage: 'glass' },
 ].map(s => ({ ...s, id: 'm-' + s.name.toLowerCase().replace(/[^a-z]+/g, '-') }));
 
 /* Sample in world UV so a pattern spans both monitors. */

@@ -120,6 +120,7 @@ if (bc) bc.onmessage = ({ data }) => {
     announce();   // a reloaded second window must learn this window's height again
   }
   else if (data.type === 'hello-first' && isSecond) announce();
+  else if (data.type === 'glass-image') setGlassImage(data.data, { broadcast: false });
 };
 if (isSecond) setInterval(announce, 3000);
 else setInterval(() => { if (secondSeen && Date.now() - secondSeen > 8000) { secondSeen = 0; size.right = null; apply(); } }, 2000);
@@ -130,8 +131,8 @@ let ascii = null, motion = null;
 try { ascii = createAsciiRenderer($('bg')); } catch (err) { console.warn('ASCII backgrounds unavailable', err); }
 try { motion = createMotionRenderer($('motion')); } catch (err) { console.warn('Motion backgrounds unavailable', err); }
 
-const stages = { halftone: { make: 'createHalftoneStage' }, living: { make: 'createLivingStage' } };
-const loaders = { halftone: () => import('./halftone-stage.js'), living: () => import('./living-stage.js') };
+const stages = { halftone: { make: 'createHalftoneStage' }, clouds: { make: 'createCloudsStage' }, glass: { make: 'createGlassStage' }, living: { make: 'createLivingStage' } };
+const loaders = { halftone: () => import('./halftone-stage.js'), clouds: () => import('./dither-clouds-stage.js'), glass: () => import('./fluted-glass-stage.js'), living: () => import('./living-stage.js') };
 function stage(kind) {
   const s = stages[kind];
   if (!s.promise) s.promise = loaders[kind]().then(m => { s.api = m[s.make]($(kind)); if (!s.api) throw new Error('WebGL2 unavailable'); })
@@ -169,7 +170,7 @@ function frame(now) {
     const ratio = Math.min(secondSeen || isSecond ? 1 : devicePixelRatio || 1, 2);
     // a stage still loading (or rebuilding) has not drawn yet: keep asking, even when paused
     // (a stage that failed for good shows its still preview: nothing to wait for)
-    stagePending = !stages[scene.kind].failed && (!s || s.draw(t, world(), offset(), ratio, state.paused, { scene }) === false);
+    stagePending = !stages[scene.kind].failed && (!s || s.draw(t, world(), offset(), ratio, state.paused, { scene, colors: pal.motion, image: glassImage }) === false);
   }
 }
 requestAnimationFrame(frame);
@@ -211,6 +212,8 @@ function apply() {
   document.body.classList.toggle('no-gl', scene.kind === 'ascii' ? !ascii : scene.kind === 'motion' ? !motion : !!stages[scene.kind]?.failed);
   document.body.style.setProperty('--still', scene.still ? `url(${scene.still})` : 'none');
   $('fixedNote').hidden = !fixed;
+  $('glassImage').hidden = scene.stage !== 'glass';
+  $('glassClear').hidden = !glassImage;
 
   const font = FONTS.find(([id]) => id === state.font);
   document.body.dataset.font = font[0];
@@ -330,6 +333,44 @@ $('scrolls').append(...SCROLLS.map(([id, label]) => chip(id, label, { scroll: id
 $('fonts').append(...FONTS.map(([id, label, family]) => { const b = chip(id, label, { font: id }); b.style.fontFamily = family; return b; }));
 $('speed').addEventListener('input', e => commit({ speed: +e.target.value }));
 $('textSize').addEventListener('input', e => commit({ size: +e.target.value }));
+
+/* ── Fluted Glass picture ──
+   Kept apart from the state so the state stays small: a downscaled JPEG in
+   localStorage, sent once to the other window when it changes. */
+const GLASS_KEY = 'away_glass_image';
+const isImageData = v => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(v);
+let glassImage = isImageData(store.get(GLASS_KEY, null)) ? store.get(GLASS_KEY, null) : null;
+function setGlassImage(data, { broadcast = true } = {}) {
+  if (data !== null && !isImageData(data)) return;
+  glassImage = data;
+  try { data ? localStorage.setItem(GLASS_KEY, data) : localStorage.removeItem(GLASS_KEY); }
+  catch { if (broadcast) toast('That picture is too large to keep after a reload'); }
+  if (broadcast) bc?.postMessage({ type: 'glass-image', data });
+  apply();
+}
+async function useGlassFile(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    setGlassImage(c.toDataURL('image/jpeg', .85));
+    const glass = ALL.find(x => x.stage === 'glass');
+    if (state.scene !== glass.id) commit({ scene: glass.id });
+    toast('Picture set behind the glass');
+  } catch (err) { console.warn(err); toast('Could not read that picture'); }
+}
+$('glassFile').addEventListener('change', e => { useGlassFile(e.target.files[0]); e.target.value = ''; });
+$('glassClear').onclick = () => { setGlassImage(null); toast('Glass shows your colors'); };
+addEventListener('dragover', e => { if ([...(e.dataTransfer?.items || [])].some(i => i.type.startsWith('image/'))) { e.preventDefault(); document.body.classList.add('dropping'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+addEventListener('drop', e => {
+  document.body.classList.remove('dropping');
+  const file = [...(e.dataTransfer?.files || [])].find(f => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); useGlassFile(file); }
+});
 
 /* ── text motion ──
    Type, Glitch and the scrolling ticker all read the shared wall clock, so

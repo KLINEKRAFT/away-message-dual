@@ -16,6 +16,8 @@
   <canvas id="bg" aria-hidden="true"></canvas>
   <canvas id="motion" aria-hidden="true"></canvas>
   <canvas id="halftone" aria-hidden="true"></canvas>
+  <canvas id="clouds" aria-hidden="true"></canvas>
+  <canvas id="glass" aria-hidden="true"></canvas>
   <canvas id="living" aria-hidden="true"></canvas>
   <div id="clock" aria-hidden="true"></div>
   <div id="msg" role="textbox" aria-label="Away message" aria-multiline="true" contenteditable="plaintext-only" spellcheck="false">Be right back</div>
@@ -65,6 +67,14 @@
   <section>
     <div class="lbl">Motion</div>
     <div id="motions" class="tiles" role="radiogroup" aria-label="Motion backgrounds"></div>
+    <div id="glassImage" class="glassimg" hidden>
+      <div class="sub">Fluted Glass picture</div>
+      <div class="chips">
+        <label class="filebtn"><input id="glassFile" type="file" accept="image/*" hidden>Choose image</label>
+        <button type="button" id="glassClear" hidden>Use colors instead</button>
+      </div>
+      <p class="note">Or drop an image anywhere on the screen. Without one, the glass shows your colors.</p>
+    </div>
   </section>
 
   <section>
