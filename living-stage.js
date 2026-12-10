@@ -328,10 +328,20 @@ export function createLivingStage(canvas) {
   const stopHideWatch = resetOnHide(guard, document);
 
   function ensureImage(scene) {
-    if (sceneId !== scene.id) { sceneId = scene.id; image = null; imageFailed = false; loading = null; key = ''; }
+    if (sceneId !== scene.id) {
+      // a new scene: hide the old picture so the new still preview shows
+      // until the new scene's first frame is drawn
+      sceneId = scene.id; image = null; imageFailed = false; loading = null; key = '';
+      canvas.dataset.ready = 'false';
+    }
     if (image || imageFailed || loading) return;
+    // an image arriving (or failing) after the scene changed again is ignored
     loading = loadImage(scene.img).then(img => { if (sceneId === scene.id) image = img; })
-      .catch(err => { imageFailed = true; console.warn('Sunlit Grass is showing its still preview:', err.message); });
+      .catch(err => {
+        if (sceneId !== scene.id) return;
+        imageFailed = true;
+        console.warn(`${scene.name} is showing its still preview:`, err.message);
+      });
   }
 
   // w, h in device pixels; the canvas still covers the window in CSS pixels
