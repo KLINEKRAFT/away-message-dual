@@ -75,6 +75,11 @@
       <label><input type="color" aria-label="Highlight color"> Highlight</label>
       <label><input type="color" aria-label="Shadow color"> Shadow</label>
       <label><input type="color" aria-label="Text color"> Text</label>
+      <div class="saverow" id="saveRow">
+        <input id="paletteName" type="text" maxlength="24" placeholder="Name this palette" aria-label="Palette name" spellcheck="false">
+        <button type="button" id="savePalette">Save</button>
+      </div>
+      <button type="button" class="linkbtn" id="deletePalette" hidden>Delete</button>
     </div>
     <p class="note" id="fixedNote" hidden>This background keeps its own colors.</p>
   </section>

@@ -11,9 +11,10 @@ const isSecond = params.get('monitor') === '2';
 const KEY = 'away_v7';
 const ALL = [...SCENES.map(s => ({ ...s, kind: 'ascii' })), ...LIVING_SCENES.map(s => ({ ...s, kind: 'living' })), ...MOTION_SCENES.map(s => ({ ...s, kind: s.stage || 'motion' }))];
 const DEFAULTS = { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0,
-  anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null };
+  anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null, saved: [] };
 const ANIMS = [['still', 'Still'], ['type', 'Type'], ['glitch', 'Glitch']];
 const SCROLLS = [['none', 'None'], ['left', '← Left'], ['right', 'Right →']];
+const MAX_SAVED = 12;
 const FONTS = [['inter', 'Inter', "'Inter',sans-serif"], ['outfit', 'Outfit', "'Outfit',sans-serif"],
   ['dm-mono', 'DM Mono', "'DM Mono',monospace"], ['syne', 'Syne', "'Syne',sans-serif"]];
 
@@ -27,11 +28,19 @@ export function sanitize(raw) {
   if (typeof s.msg !== 'string') s.msg = DEFAULTS.msg;
   s.msg = s.msg.slice(0, 140);
   if (!ALL.some(x => x.id === s.scene)) s.scene = DEFAULTS.scene;
-  if (s.palette !== 'custom' && !PALETTES.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
   // custom colors: main, highlight, shadow (for the motions), then text
   const seed = [...PALETTES[0].motion, PALETTES[0].text];
+  const hex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   s.colors = Array.isArray(s.colors) && s.colors.length === 4
-    ? s.colors.map((c, i) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : seed[i]) : null;
+    ? s.colors.map((c, i) => hex(c) ? c.toLowerCase() : seed[i]) : null;
+  // saved palettes: named custom colors, up to 12
+  const seen = new Set();
+  s.saved = (Array.isArray(s.saved) ? s.saved : []).filter(p => p && typeof p === 'object'
+    && typeof p.id === 'string' && /^u-[a-z0-9-]{1,24}$/.test(p.id) && !seen.has(p.id) && seen.add(p.id)
+    && typeof p.name === 'string' && p.name.trim()
+    && Array.isArray(p.colors) && p.colors.length === 4 && p.colors.every(hex))
+    .slice(0, MAX_SAVED).map(p => ({ id: p.id, name: p.name.trim().slice(0, 24), colors: p.colors.map(c => c.toLowerCase()) }));
+  if (s.palette !== 'custom' && !PALETTES.some(x => x.id === s.palette) && !s.saved.some(x => x.id === s.palette)) s.palette = DEFAULTS.palette;
   if (s.palette === 'custom' && !s.colors) s.colors = seed;
   s.paused = !!s.paused;
   s.pausedAtMs = Number.isFinite(+s.pausedAtMs) ? +s.pausedAtMs : 0;
@@ -174,7 +183,12 @@ addEventListener('resize', () => { fit(); layout(); announce(); });
 
 /* ── apply state to the page ── */
 const FIXED = { bg: '#f2f0ea', text: '#151515' };
-const palette = () => state.palette === 'custom' ? customPalette(state.colors) : PALETTES.find(p => p.id === state.palette);
+const savedPalette = () => state.saved.find(p => p.id === state.palette);
+function palette() {
+  if (state.palette === 'custom') return customPalette(state.colors);
+  const own = savedPalette();
+  return own ? { ...customPalette(own.colors), id: own.id, name: own.name } : PALETTES.find(p => p.id === state.palette);
+}
 
 function fit() {
   msg.style.removeProperty('--size');
@@ -216,9 +230,14 @@ function apply() {
 
   $('pauseBtn').firstChild.textContent = state.paused ? 'Play ' : 'Pause ';
   for (const b of document.querySelectorAll('#scenes [role=radio], #motions [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.scene);
+  buildSaved();
   for (const b of document.querySelectorAll('#palettes [role=radio]')) b.setAttribute('aria-checked', b.dataset.id === state.palette);
-  $('customColors').hidden = state.palette !== 'custom';
-  if (state.colors) $('customColors').querySelectorAll('input').forEach((el, i) => { if (document.activeElement !== el) el.value = state.colors[i]; });
+  const mine = savedPalette(), picks = mine ? mine.colors : state.colors;
+  $('customColors').hidden = !mine && state.palette !== 'custom';
+  $('saveRow').hidden = !!mine;
+  $('deletePalette').hidden = !mine;
+  if (mine) $('deletePalette').textContent = `Delete ${mine.name}`;
+  if (picks) $('customColors').querySelectorAll('input[type=color]').forEach((el, i) => { if (document.activeElement !== el) el.value = picks[i]; });
   $('customDot').style.background = `linear-gradient(135deg,${pal.ramp[3]} 0 50%,${pal.bg} 50%)`;
   for (const [box, key] of [['anims', 'anim'], ['scrolls', 'scroll'], ['fonts', 'font']])
     for (const b of $(box).children) b.setAttribute('aria-checked', b.dataset.id === state[key]);
@@ -261,10 +280,44 @@ const custom = swatch('custom', 'Custom', () => {
 });
 custom.querySelector('.dot').id = 'customDot';
 $('palettes').append(custom);
-$('customColors').querySelectorAll('input').forEach((el, i) => el.addEventListener('input', () => {
-  const colors = [...state.colors]; colors[i] = el.value;
-  commit({ colors });
+// the pickers edit Custom, or the saved palette that is chosen
+$('customColors').querySelectorAll('input[type=color]').forEach((el, i) => el.addEventListener('input', () => {
+  const own = savedPalette();
+  const colors = [...(own ? own.colors : state.colors)]; colors[i] = el.value;
+  if (own) commit({ saved: state.saved.map(p => p === own ? { ...p, colors } : p) });
+  else commit({ colors });
 }));
+let savedKey = null;
+function buildSaved() {
+  const key = JSON.stringify(state.saved);
+  if (key === savedKey) return;
+  savedKey = key;
+  for (const b of $('palettes').querySelectorAll('[data-saved]')) b.remove();
+  for (const p of state.saved) {
+    const b = swatch(p.id, p.name, () => commit({ palette: p.id }));
+    b.dataset.saved = '';
+    const pal = customPalette(p.colors);
+    b.querySelector('.dot').style.background = `linear-gradient(135deg,${pal.ramp[3]} 0 50%,${pal.bg} 50%)`;
+    $('palettes').insertBefore(b, custom);
+  }
+}
+function savePalette() {
+  const field = $('paletteName'), name = field.value.trim().slice(0, 24);
+  if (!name) { field.focus(); toast('Name the palette first'); return; }
+  if (state.saved.length >= MAX_SAVED) { toast(`Up to ${MAX_SAVED} saved palettes`); return; }
+  const id = 'u-' + Date.now().toString(36);
+  commit({ saved: [...state.saved, { id, name, colors: [...state.colors] }], palette: id });
+  field.value = '';
+  toast(`Saved ${name}`);
+}
+$('savePalette').onclick = savePalette;
+$('paletteName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); savePalette(); } });
+$('deletePalette').onclick = () => {
+  const own = savedPalette();
+  if (!own) return;
+  commit({ saved: state.saved.filter(p => p !== own), palette: 'custom', colors: [...own.colors] });
+  toast(`Deleted ${own.name}`);
+};
 
 const chip = (id, label, patch) => {
   const b = document.createElement('button');

@@ -108,7 +108,7 @@ test('bad saved state is repaired and the old studio message is kept', () => {
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null, saved: [] });
   } finally { a.close(); }
   const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
   try {
@@ -386,4 +386,70 @@ test('saved custom colors are checked, and a custom palette without colors gets 
   } finally { a.close(); }
   const b = app({ seed: { away_v7: '{"palette":"custom","colors":["#ABCDEF","#000000","#111111","#ffffff"]}' } });
   try { assert.deepEqual([...b.run('away.state.colors')], ['#abcdef', '#000000', '#111111', '#ffffff']); } finally { b.close(); }
+});
+
+test('a custom palette can be saved by name, chosen again, edited and deleted', () => {
+  const a = app();
+  try {
+    a.doc.querySelector('#palettes [data-id=custom]').click();
+    const inputs = () => [...a.doc.querySelectorAll('#customColors input[type=color]')];
+    inputs()[0].value = '#155742'; inputs()[0].dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    const name = a.doc.getElementById('paletteName');
+    name.value = '  Klinekraft  ';
+    a.doc.getElementById('savePalette').click();
+    const saved = a.run('away.state.saved');
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].name, 'Klinekraft');
+    assert.equal(saved[0].colors[0], '#155742');
+    const id = saved[0].id;
+    assert.equal(a.run('away.state.palette'), id);
+    const chip = a.doc.querySelector(`#palettes [data-id="${id}"]`);
+    assert.ok(chip, 'saved palette has a chip');
+    assert.match(chip.textContent, /Klinekraft/);
+    assert.equal(chip.getAttribute('aria-checked'), 'true');
+    assert.equal(a.run('palette().motion[0]'), '#155742');
+    // editing while it is chosen updates the saved palette
+    inputs()[1].value = '#efe6d0'; inputs()[1].dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    assert.equal(a.run('away.state.saved[0].colors[1]'), '#efe6d0');
+    // choose something else, then come back to it
+    a.doc.querySelector('#palettes [data-id=night]').click();
+    a.doc.querySelector(`#palettes [data-id="${id}"]`).click();
+    assert.equal(a.run('palette().motion[1]'), '#efe6d0');
+    // it syncs and survives a reload
+    assert.equal(a.sent.at(-1).state.saved[0].name, 'Klinekraft');
+    const b = app({ seed: { away_v7: a.w.localStorage.getItem('away_v7') } });
+    try { assert.ok(b.doc.querySelector(`#palettes [data-id="${id}"]`)); } finally { b.close(); }
+    // the other window rebuilds its chips when a palette arrives
+    const c = app();
+    try {
+      c.receive({ type: 'state', state: JSON.parse(a.w.localStorage.getItem('away_v7')) });
+      assert.ok(c.doc.querySelector(`#palettes [data-id="${id}"]`));
+    } finally { c.close(); }
+    // delete
+    a.doc.getElementById('deletePalette').click();
+    assert.equal(a.run('away.state.saved.length'), 0);
+    assert.ok(!a.doc.querySelector(`#palettes [data-id="${id}"]`));
+    assert.equal(a.run('away.state.palette'), 'custom');
+  } finally { a.close(); }
+});
+
+test('saving needs a name, and saved palettes are checked and capped', () => {
+  const a = app();
+  try {
+    a.doc.querySelector('#palettes [data-id=custom]').click();
+    a.doc.getElementById('paletteName').value = '   ';
+    a.doc.getElementById('savePalette').click();
+    assert.equal(a.run('away.state.saved.length'), 0);
+  } finally { a.close(); }
+  const many = Array.from({ length: 20 }, (_, i) => ({ id: 'u-' + i, name: 'P' + i, colors: ['#000000', '#111111', '#222222', '#ffffff'] }));
+  const junk = [{ id: 'meadow', name: 'Clash', colors: ['#000000', '#111111', '#222222', '#ffffff'] }, { id: 'u-x', name: 7, colors: [] }, null, 'nope'];
+  const b = app({ seed: { away_v7: JSON.stringify({ saved: [...junk, ...many], palette: 'u-3' }) } });
+  try {
+    const saved = b.run('away.state.saved');
+    assert.equal(saved.length, 12);
+    for (const p of saved) { assert.match(p.id, /^u-/); assert.equal(typeof p.name, 'string'); assert.equal(p.colors.length, 4); }
+    assert.equal(b.run('away.state.palette'), 'u-3');
+  } finally { b.close(); }
+  const c = app({ seed: { away_v7: JSON.stringify({ palette: 'u-gone' }) } });
+  try { assert.equal(c.run('away.state.palette'), 'meadow'); } finally { c.close(); }
 });

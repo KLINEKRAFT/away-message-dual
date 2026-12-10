@@ -22,7 +22,7 @@ A quiet away message for when you step out (lunch, appointments, meetings) over 
 
 **Motion**: Gradient Drift, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Nebula, Silk Flow, Liquid Marble, Heat Haze, Topo Glow, Northern Veil and Halftone Mono, from the original Motion Studio. They react to the pointer and to clicks.
 
-**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens four pickers: Main, Highlight and Shadow color the motions and Grass, and Text colors the message. It starts from the colors on screen, and your picks are kept and synced to the second screen. Halftone Mono keeps its own black-and-white look.
+**Color**: Meadow, Paper (Klinekraft green and cream), Forest, Night, Classic (the old studio colors), or **Custom**. Custom opens four pickers: Main, Highlight and Shadow color the motions and Grass, and Text colors the message. It starts from the colors on screen, and your picks are kept and synced to the second screen. Type a name and press **Save** to keep a palette: it gets its own chip next to the others (up to 12), the pickers edit it while it is chosen, and **Delete** removes it. Halftone Mono keeps its own black-and-white look.
 
 ## How it works
 
