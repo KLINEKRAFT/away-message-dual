@@ -18,10 +18,6 @@
 
 export const SCENES = [
   { id: 'grass',   name: 'Grass' },
-  { id: 'drift',   name: 'Drift' },
-  { id: 'contour', name: 'Contour' },
-  { id: 'tide',    name: 'Tide' },
-  { id: 'rain',    name: 'Rain' },
 ];
 
 /* ramp: shadow → light for the strokes. motion: base, highlight and shadow
@@ -54,12 +50,26 @@ export function hexToRgb(h) {
   return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 }
 
+const toHex = rgb => '#' + rgb.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
+export const mixHex = (a, b, t) => { const x = hexToRgb(a), y = hexToRgb(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
+
+/** A palette from four picked colors: main, highlight and shadow for the
+    motions (the ASCII strokes run shadow to highlight), then the text. */
+export function customPalette([main, highlight, shadow, text]) {
+  return {
+    id: 'custom', name: 'Custom',
+    bg: mixHex(shadow, '#000000', .35), text, accent: highlight,
+    ramp: [mixHex(shadow, '#000000', .2), mixHex(shadow, main, .5), main, highlight],
+    motion: [main, highlight, shadow],
+  };
+}
+
 const VERT = `#version 300 es
 void main(){float x=float((gl_VertexID&1)<<2);float y=float((gl_VertexID&2)<<1);gl_Position=vec4(x-1.,y-1.,0.,1.);}`;
 
 const FIELD = `#version 300 es
 precision highp float;precision highp int;
-uniform float u_p;uniform int u_scene;uniform vec2 u_cell;uniform ivec2 u_first;uniform ivec2 u_grid;
+uniform float u_p;uniform vec2 u_cell;uniform ivec2 u_first;uniform ivec2 u_grid;
 out vec4 o;
 #define PI 3.141592653589793
 #define TAU 6.283185307179586
@@ -103,58 +113,13 @@ vec4 grass(vec2 p,float h){
   float sun=PI*.25+.35*sin(TAU*u_p);
   return vec4(ang,b,glint(ang,sun,h)*b,1.);}
 
-/* Drift: strokes follow the curl of a slow looping field, like brushed fur. */
-vec4 drift(vec2 p,float h){
-  vec2 l=loopAxis(.55);vec2 q=p*1.6;float e=.03;
-  float n=fbmL(q,l,4),nx=fbmL(q+vec2(e,0),l,4),ny=fbmL(q+vec2(0,e),l,4);
-  vec2 curl=vec2(ny-n,-(nx-n));
-  float ang=atan(curl.y,curl.x)+(h-.5)*.25;
-  float b=clamp(.5+.75*fbmL(q*.7+4.,l,3)+.25*n,0.,1.);
-  return vec4(ang,b,glint(ang,PI*.3+.4*sin(TAU*u_p),h)*b*.7,1.);}
-
-/* Contour: strokes run along the terrain lines; ridges catch the light. */
-vec4 contour(vec2 p,float h,vec2 e){
-  vec2 l=loopAxis(.45);vec2 q=p*.9;
-  float z=fbmL(q,l,4),zx=fbmL(q+vec2(e.x,0),l,4),zy=fbmL(q+vec2(0,e.y),l,4);
-  vec2 g=vec2(zx-z,zy-z)/e;
-  float ang=atan(g.y,g.x)+PI*.5;
-  float f=z*10.,band=1.-smoothstep(.0,.18,min(fract(f),1.-fract(f)));
-  float shade=.5+.5*dot(normalize(vec2(-1.,1.)),normalize(g+1e-5));
-  float b=clamp(.18+.35*shade+.55*band,0.,1.);
-  return vec4(ang,b,band*step(.7,h)*.5,1.);}
-
-/* Tide: long swells rolling sideways, strokes tilting with the slope. */
-vec4 tide(vec2 p,float h){
-  vec2 l=loopAxis(.3);
-  float sw=.55*sin(TAU*(.6*p.x-u_p))+.9*fbmL(p*.7,l,3);
-  float ph=TAU*(3.2*p.y)+2.2*sw+TAU*u_p;
-  float v=.5+.5*sin(ph);
-  float ang=.35*cos(ph)+.15*sw+(h-.5)*.2;
-  float b=clamp(.12+.88*v*v,0.,1.);
-  return vec4(ang,b,smoothstep(.96,1.,v)*step(.6,h),1.);}
-
-/* Rain: columns of falling streaks, each column a whole number of drops per loop. */
-vec4 rain(vec2 world,float h){
-  vec2 c=floor(world/u_cell);
-  float k=1.+floor(hash21(vec2(c.x,23.))*3.);
-  float ph=hash21(vec2(c.x,37.));
-  float L=WS*(1.4+.8*hash21(vec2(c.x,71.)));
-  float yn=fract(world.y/L);
-  float best=1.;
-  for(int j=0;j<3;j++){float head=fract(ph+float(j)*(.27+.2*hash21(vec2(c.x,53.+float(j))))+u_p*k);best=min(best,fract(head-yn));}
-  float len=.05+.12*hash21(vec2(c.x,11.));
-  float t=best<len?1.-best/len:0.;
-  float ang=PI*.5+.08+(h-.5)*.06;
-  float b=.1+.85*t*t;
-  return vec4(ang,b,step(.985,1.-best/len)*step(.5,t),1.);}
-
 void main(){
   ivec2 ic=ivec2(gl_FragCoord.xy);
   vec2 cell=vec2(float(u_first.x+ic.x),float(u_first.y+(u_grid.y-1-ic.y)));
   vec2 world=(cell+.5)*u_cell;
   vec2 p=vec2(world.x,-world.y)/WS;
   float h=hash21(cell);
-  vec4 r=u_scene==0?grass(p,h):u_scene==1?drift(p,h):u_scene==2?contour(p,h,u_cell/WS):u_scene==3?tide(p,h):rain(world,h);
+  vec4 r=grass(p,h);
   /* line direction is modulo PI; store it 0..1 */
   o=vec4(fract(r.x/PI),clamp(r.y,0.,1.),clamp(r.z,0.,1.),1.);}`;
 
@@ -220,7 +185,7 @@ export function createAsciiRenderer(canvas, { cellW = CELL.w, cellH = CELL.h } =
   gl.bindVertexArray(gl.createVertexArray());
 
   const fieldTex = gl.createTexture(), fbo = gl.createFramebuffer();
-  const state = { scene: 0, palette: PALETTES[0], offset: 0, hole: null, dpr: 1, grid: [0, 0], first: [0, 0] };
+  const state = { palette: PALETTES[0], offset: 0, hole: null, dpr: 1, grid: [0, 0], first: [0, 0] };
 
   function resize() {
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -248,7 +213,6 @@ export function createAsciiRenderer(canvas, { cellW = CELL.w, cellH = CELL.h } =
     gl.viewport(0, 0, cols, rows);
     gl.useProgram(field.p);
     gl.uniform1f(field.u.u_p, progress);
-    gl.uniform1i(field.u.u_scene, state.scene);
     gl.uniform2f(field.u.u_cell, cellW, cellH);
     gl.uniform2i(field.u.u_first, state.first[0], state.first[1]);
     gl.uniform2i(field.u.u_grid, cols, rows);
@@ -278,7 +242,6 @@ export function createAsciiRenderer(canvas, { cellW = CELL.w, cellH = CELL.h } =
     gl,
     resize,
     render,
-    setScene(i) { state.scene = i; },
     setPalette(p) { state.palette = p; },
     setOffset(x) { if (x !== state.offset) { state.offset = x; resize(); } },
     /** [x0, y0, x1, y1] in CSS pixels of this window, or null. */

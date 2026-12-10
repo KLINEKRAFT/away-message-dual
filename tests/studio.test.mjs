@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import * as ascii from '../ascii.js';
@@ -44,8 +44,8 @@ test('every scene and palette loops on the shared wall clock', () => {
 test('the old motion scenes are all back, each with shader source or a stage', () => {
   const ids = motion.MOTION_SCENES.map(s => s.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 21);
-  for (const id of ['m-gradient-drift', 'm-aurora', 'm-silk-flow', 'm-light-ribbons', 'm-halftone-mono', 'm-dithered-saturn']) assert.ok(ids.includes(id), id);
+  assert.equal(ids.length, 14);
+  for (const id of ['m-gradient-drift', 'm-aurora', 'm-silk-flow', 'm-contour-lines', 'm-halftone-mono']) assert.ok(ids.includes(id), id);
   for (const s of motion.MOTION_SCENES) {
     assert.match(s.id, /^m-[a-z-]+$/);
     if (s.stage) assert.ok(s.fixedPalette);
@@ -59,7 +59,7 @@ test('opens without WebGL and builds the editor', () => {
     assert.ok(a.doc.body.classList.contains('no-gl'));
     assert.equal(a.doc.querySelectorAll('#scenes [role=radio]').length, ascii.SCENES.length + living.LIVING_SCENES.length);
     assert.equal(a.doc.querySelectorAll('#motions [role=radio]').length, motion.MOTION_SCENES.length);
-    assert.equal(a.doc.querySelectorAll('#palettes [role=radio]').length, ascii.PALETTES.length);
+    assert.equal(a.doc.querySelectorAll('#palettes [role=radio]').length, ascii.PALETTES.length + 1);   // and Custom
     assert.equal(a.doc.querySelector('#scenes [aria-checked=true]').dataset.id, 'grass');
     assert.ok(a.doc.getElementById('clock').textContent);
     key(a, 'm');
@@ -89,7 +89,9 @@ test('quick messages, scene keys and palettes update state', () => {
     a.doc.querySelector('#quick button').click();
     assert.equal(a.run('away.state.msg'), 'Out to lunch');
     key(a, '3');
-    assert.equal(a.run('away.state.scene'), 'contour');
+    assert.equal(a.run('away.state.scene'), 'seagrass');
+    key(a, '1');
+    assert.equal(a.run('away.state.scene'), 'grass');
     a.doc.querySelector('#palettes [data-id=night]').click();
     assert.equal(a.doc.body.dataset.palette, 'night');
     assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), ascii.PALETTES.find(p => p.id === 'night').bg);
@@ -106,7 +108,7 @@ test('bad saved state is repaired and the old studio message is kept', () => {
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100 });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100, colors: null });
   } finally { a.close(); }
   const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
   try {
@@ -118,9 +120,9 @@ test('bad saved state is repaired and the old studio message is kept', () => {
 });
 
 test('a scene link wins over the saved scene, and reduced motion starts paused', () => {
-  const a = app({ url: 'https://away.test/?scene=Rain', reduced: true });
+  const a = app({ url: 'https://away.test/?scene=Wheat%20Field', reduced: true });
   try {
-    assert.equal(a.run('away.state.scene'), 'rain');
+    assert.equal(a.run('away.state.scene'), 'wheat-field');
     assert.equal(a.run('away.state.paused'), true);
   } finally { a.close(); }
   const b = app({ url: 'https://away.test/?scene=aurora' });
@@ -132,8 +134,8 @@ test('second screen follows state and hides the message; first hands over clock 
   try {
     assert.ok(second.doc.body.classList.contains('second'));
     assert.ok(second.sent.some(m => m.type === 'hello-second'));
-    second.receive({ type: 'state', state: { msg: 'In a meeting', scene: 'tide', palette: 'forest' } });
-    assert.equal(second.run('away.state.scene'), 'tide');
+    second.receive({ type: 'state', state: { msg: 'In a meeting', scene: 'seagrass', palette: 'forest' } });
+    assert.equal(second.run('away.state.scene'), 'seagrass');
     assert.equal(second.doc.body.dataset.palette, 'forest');
   } finally { second.close(); }
   const first = app();
@@ -177,12 +179,12 @@ test('text animation, scroll and font choices save and sync; Cormorant is gone',
   } finally { c.close(); }
 });
 
-test('Sunlit Grass sits with the ASCII backgrounds, on key 6 and by link, with its own colours', () => {
+test('Sunlit Grass sits with the ASCII backgrounds, on key 2 and by link, with its own colours', () => {
   const a = app();
   try {
     assert.ok(a.doc.querySelector('#scenes [data-id=sunlit-grass]'));
     assert.ok(a.doc.getElementById('living'));
-    key(a, '6');
+    key(a, '2');
     assert.equal(a.run('away.state.scene'), 'sunlit-grass');
     assert.equal(a.doc.body.dataset.kind, 'living');
     assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#07130d');
@@ -282,10 +284,10 @@ test('the ASCII backgrounds no longer darken a box behind the message', () => {
   } finally { a.close(); }
 });
 
-test('Seagrass and Wheat Field sit on keys 7 and 8, by link, each with its own colours and preview', () => {
+test('Seagrass and Wheat Field sit on keys 3 and 4, by link, each with its own colours and preview', () => {
   const a = app();
   try {
-    for (const [k, id, bg, text] of [['7', 'seagrass', '#041a1c', '#e9f6f1'], ['8', 'wheat-field', '#1a1106', '#fbf3df']]) {
+    for (const [k, id, bg, text] of [['3', 'seagrass', '#041a1c', '#e9f6f1'], ['4', 'wheat-field', '#1a1106', '#fbf3df']]) {
       assert.ok(a.doc.querySelector(`#scenes [data-id=${id}]`), id);
       key(a, k);
       assert.equal(a.run('away.state.scene'), id);
@@ -296,13 +298,92 @@ test('Seagrass and Wheat Field sit on keys 7 and 8, by link, each with its own c
       a.doc.querySelector('#palettes [data-id=night]').click();
       assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), bg);
     }
-    key(a, '6');
+    key(a, '2');
     assert.equal(a.run('away.state.scene'), 'sunlit-grass');
-    key(a, '9');                                              // nothing on 9
+    key(a, '5');                                              // nothing on 5
     assert.equal(a.run('away.state.scene'), 'sunlit-grass');
   } finally { a.close(); }
   for (const id of ['seagrass', 'wheat-field']) {
     const linked = app({ url: `https://away.test/?scene=${id}` });
     try { assert.equal(linked.run('away.state.scene'), id); } finally { linked.close(); }
   }
+});
+
+test('the removed backgrounds are gone, and a saved or linked one falls back to Grass', () => {
+  assert.deepEqual(ascii.SCENES.map(s => s.id), ['grass']);
+  const ids = motion.MOTION_SCENES.map(s => s.id);
+  for (const gone of ['m-grid-field', 'm-starfield', 'm-lava-lamp', 'm-bokeh-drift', 'm-tidal-bands', 'm-light-ribbons', 'm-dithered-saturn'])
+    assert.ok(!ids.includes(gone), gone);
+  assert.ok(!existsSync(new URL('../saturn-stage.js', import.meta.url)));
+  assert.doesNotMatch(html, /saturn/i);
+  assert.doesNotMatch(css, /saturn/i);
+  for (const [seed, url] of [[{ away_v7: '{"scene":"m-lava-lamp"}' }, undefined], [{ away_v7: '{"scene":"tide"}' }, undefined], [{}, 'https://away.test/?scene=rain']]) {
+    const a = app({ seed, url });
+    try { assert.equal(a.run('away.state.scene'), 'grass'); } finally { a.close(); }
+  }
+  const a = app();
+  try {
+    assert.deepEqual([...a.doc.querySelectorAll('#scenes [role=radio]')].map(b => b.dataset.id), ['grass', 'sunlit-grass', 'seagrass', 'wheat-field']);
+  } finally { a.close(); }
+});
+
+test('the editor says Color, not Colour', () => {
+  assert.doesNotMatch(html, /colour/i);
+  const a = app();
+  try { assert.equal(a.doc.querySelector('#palettes').closest('section').querySelector('.lbl').textContent, 'Color'); } finally { a.close(); }
+});
+
+test('custom palettes are well formed for any four colors', () => {
+  for (const colors of [['#155742', '#efe6d0', '#0b2a20', '#f5f1e6'], ['#ffffff', '#ffffff', '#ffffff', '#000000'], ['#000000', '#000000', '#000000', '#ffffff']]) {
+    const p = ascii.customPalette(colors);
+    assert.equal(p.id, 'custom');
+    for (const c of [p.bg, p.accent, p.text, ...p.ramp, ...p.motion]) assert.match(c, /^#[0-9a-f]{6}$/);
+    assert.equal(p.ramp.length, 4);
+    assert.deepEqual(p.motion, colors.slice(0, 3));
+    assert.equal(p.text, colors[3]);
+  }
+});
+
+test('Custom color starts from the current palette, and its pickers color the motions and text', () => {
+  const a = app();
+  try {
+    const picker = () => a.doc.getElementById('customColors');
+    assert.ok(a.doc.querySelector('#palettes [data-id=custom]'));
+    assert.equal(picker().hidden, true);
+    a.doc.querySelector('#motions [data-id=m-aurora]').click();
+    a.doc.querySelector('#palettes [data-id=forest]').click();
+    a.doc.querySelector('#palettes [data-id=custom]').click();
+    const forest = ascii.PALETTES.find(p => p.id === 'forest');
+    assert.equal(a.run('away.state.palette'), 'custom');
+    assert.deepEqual([...a.run('away.state.colors')], [...forest.motion, forest.text]);
+    assert.equal(picker().hidden, false);
+    const inputs = [...picker().querySelectorAll('input[type=color]')];
+    assert.equal(inputs.length, 4);
+    assert.equal(inputs[0].value, forest.motion[0]);
+    inputs[0].value = '#155742'; inputs[0].dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    inputs[3].value = '#efe6d0'; inputs[3].dispatchEvent(new a.w.Event('input', { bubbles: true }));
+    assert.equal(a.run('palette().motion[0]'), '#155742');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--text'), '#efe6d0');
+    assert.deepEqual([...a.sent.at(-1).state.colors], ['#155742', forest.motion[1], forest.motion[2], '#efe6d0']);
+    // picks are kept when you leave Custom and come back
+    a.doc.querySelector('#palettes [data-id=night]').click();
+    assert.equal(picker().hidden, true);
+    a.doc.querySelector('#palettes [data-id=custom]').click();
+    assert.equal(a.run('away.state.colors[0]'), '#155742');
+    // a background with its own colors ignores the custom ones, and says so
+    key(a, '2');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--text'), '#f3f7e6');
+    assert.equal(a.doc.getElementById('fixedNote').hidden, false);
+  } finally { a.close(); }
+});
+
+test('saved custom colors are checked, and a custom palette without colors gets some', () => {
+  const a = app({ seed: { away_v7: '{"palette":"custom","colors":["red","#12","#000000","#ffffff"]}' } });
+  try {
+    const colors = [...a.run('away.state.colors')];
+    assert.equal(colors.length, 4);
+    for (const c of colors) assert.match(c, /^#[0-9a-f]{6}$/);
+  } finally { a.close(); }
+  const b = app({ seed: { away_v7: '{"palette":"custom","colors":["#ABCDEF","#000000","#111111","#ffffff"]}' } });
+  try { assert.deepEqual([...b.run('away.state.colors')], ['#abcdef', '#000000', '#111111', '#ffffff']); } finally { b.close(); }
 });

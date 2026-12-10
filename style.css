@@ -15,13 +15,12 @@ button{cursor:pointer;background:none;border:0;padding:0}
 
 /* ── backgrounds: one canvas per renderer, only the active one shows ── */
 #bg,#motion,#still{position:fixed;inset:0;width:100%;height:100%;display:none}
-#halftone,#saturn,#living{position:fixed;top:0;left:0;display:none;pointer-events:none}
+#halftone,#living{position:fixed;top:0;left:0;display:none;pointer-events:none}
 #living{image-rendering:pixelated}
-#saturn{background:#f7f7f5}
 #still{background:var(--still) center/cover no-repeat}
 body[data-kind=ascii] #bg,body[data-kind=motion] #motion{display:block}
-body[data-kind=halftone] #halftone[data-ready=true],body[data-kind=saturn] #saturn[data-ready=true],body[data-kind=living] #living[data-ready=true]{display:block}
-body:is([data-kind=halftone],[data-kind=saturn],[data-kind=living]) #still{display:block}
+body[data-kind=halftone] #halftone[data-ready=true],body[data-kind=living] #living[data-ready=true]{display:block}
+body:is([data-kind=halftone],[data-kind=living]) #still{display:block}
 body.no-gl #bg,body.no-gl #motion{display:none}
 
 /* ── screen ── */
@@ -86,6 +85,12 @@ textarea:focus{border-color:var(--soft);outline:none}
 .tile[aria-checked=true] .thumb{box-shadow:0 0 0 2px var(--text)}
 .name{font-size:12px;font-weight:500;display:flex;justify-content:space-between}
 .name[data-key]::after{content:attr(data-key);color:var(--soft)}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.swatches[hidden]{display:none}
+.swatches label{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--soft);cursor:pointer}
+.swatches input{width:100%;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
+.swatches input::-webkit-color-swatch-wrapper{padding:3px}.swatches input::-webkit-color-swatch{border:0;border-radius:5px}
+.swatches input::-moz-color-swatch{border:0;border-radius:5px}
 .note{margin:10px 0 0;color:var(--soft);font-size:12px}
 
 #toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-weight:500;

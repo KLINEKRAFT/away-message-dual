@@ -16,7 +16,6 @@
   <canvas id="bg" aria-hidden="true"></canvas>
   <canvas id="motion" aria-hidden="true"></canvas>
   <canvas id="halftone" aria-hidden="true"></canvas>
-  <canvas id="saturn" aria-hidden="true"></canvas>
   <canvas id="living" aria-hidden="true"></canvas>
   <div id="clock" aria-hidden="true"></div>
   <div id="msg" role="textbox" aria-label="Away message" aria-multiline="true" contenteditable="plaintext-only" spellcheck="false">Be right back</div>
@@ -69,9 +68,15 @@
   </section>
 
   <section>
-    <div class="lbl">Colour</div>
-    <div id="palettes" class="chips" role="radiogroup" aria-label="Colour"></div>
-    <p class="note" id="fixedNote" hidden>This background keeps its own colours.</p>
+    <div class="lbl">Color</div>
+    <div id="palettes" class="chips" role="radiogroup" aria-label="Color"></div>
+    <div id="customColors" class="swatches" hidden>
+      <label><input type="color" aria-label="Main color"> Main</label>
+      <label><input type="color" aria-label="Highlight color"> Highlight</label>
+      <label><input type="color" aria-label="Shadow color"> Shadow</label>
+      <label><input type="color" aria-label="Text color"> Text</label>
+    </div>
+    <p class="note" id="fixedNote" hidden>This background keeps its own colors.</p>
   </section>
 
   <section>
