@@ -17,6 +17,7 @@
   <canvas id="motion" aria-hidden="true"></canvas>
   <canvas id="halftone" aria-hidden="true"></canvas>
   <canvas id="saturn" aria-hidden="true"></canvas>
+  <canvas id="living" aria-hidden="true"></canvas>
   <div id="clock" aria-hidden="true"></div>
   <div id="msg" role="textbox" aria-label="Away message" aria-multiline="true" contenteditable="plaintext-only" spellcheck="false">Be right back</div>
   <div id="ticker" aria-hidden="true"><div id="track"></div></div>
@@ -54,6 +55,7 @@
     <label class="range" id="speedRow" hidden>Speed <input id="speed" type="range" min="20" max="400" step="10"> <output id="speedVal"></output></label>
     <div class="sub">Font</div>
     <div id="fonts" class="chips" role="radiogroup" aria-label="Font"></div>
+    <label class="range">Size <input id="textSize" type="range" min="60" max="160" step="10"> <output id="textSizeVal"></output></label>
   </section>
 
   <section>
@@ -69,7 +71,7 @@
   <section>
     <div class="lbl">Colour</div>
     <div id="palettes" class="chips" role="radiogroup" aria-label="Colour"></div>
-    <p class="note" id="fixedNote" hidden>Halftone Mono and Dithered Saturn keep their original black-and-white palette.</p>
+    <p class="note" id="fixedNote" hidden>This background keeps its own colours.</p>
   </section>
 
   <section>

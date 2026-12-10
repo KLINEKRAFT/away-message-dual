@@ -5,21 +5,23 @@ import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import * as ascii from '../ascii.js';
 import * as motion from '../motion.js';
+import * as living from '../living-scenes.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
   .replace(/^import .*?;\n/gm, '')
   .replace(/^export function/gm, 'function');
 
-function app({ seed = {}, url = 'https://away.test/', reduced = false } = {}) {
+function app({ seed = {}, url = 'https://away.test/', reduced = false, before } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, sent = [], channels = [];
   w.HTMLCanvasElement.prototype.getContext = () => null;
   w.matchMedia = () => ({ matches: reduced });
   w.BroadcastChannel = class { constructor() { channels.push(this); } postMessage(m) { sent.push(m); } close() {} };
   for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
+  before?.(w);
   const ctx = dom.getInternalVMContext();
-  Object.assign(ctx, ascii, motion);
+  Object.assign(ctx, ascii, motion, living);
   new vm.Script(source, { filename: 'app.js' }).runInContext(ctx);
   const receive = data => channels[0].onmessage({ data });
   return { w, doc: w.document, sent, receive, run: c => vm.runInContext(c, ctx), close: () => w.close() };
@@ -55,7 +57,7 @@ test('opens without WebGL and builds the editor', () => {
   const a = app();
   try {
     assert.ok(a.doc.body.classList.contains('no-gl'));
-    assert.equal(a.doc.querySelectorAll('#scenes [role=radio]').length, ascii.SCENES.length);
+    assert.equal(a.doc.querySelectorAll('#scenes [role=radio]').length, ascii.SCENES.length + living.LIVING_SCENES.length);
     assert.equal(a.doc.querySelectorAll('#motions [role=radio]').length, motion.MOTION_SCENES.length);
     assert.equal(a.doc.querySelectorAll('#palettes [role=radio]').length, ascii.PALETTES.length);
     assert.equal(a.doc.querySelector('#scenes [aria-checked=true]').dataset.id, 'grass');
@@ -104,7 +106,7 @@ test('bad saved state is repaired and the old studio message is kept', () => {
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter' });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0, anim: 'still', scroll: 'none', speed: 140, font: 'inter', size: 100 });
   } finally { a.close(); }
   const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
   try {
@@ -173,4 +175,109 @@ test('text animation, scroll and font choices save and sync; Cormorant is gone',
     const s = c.run('away.state');
     assert.equal(s.anim, 'type'); assert.equal(s.scroll, 'right'); assert.equal(s.font, 'inter'); assert.equal(s.speed, 200);
   } finally { c.close(); }
+});
+
+test('Sunlit Grass sits with the ASCII backgrounds, on key 6 and by link, with its own colours', () => {
+  const a = app();
+  try {
+    assert.ok(a.doc.querySelector('#scenes [data-id=sunlit-grass]'));
+    assert.ok(a.doc.getElementById('living'));
+    key(a, '6');
+    assert.equal(a.run('away.state.scene'), 'sunlit-grass');
+    assert.equal(a.doc.body.dataset.kind, 'living');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#07130d');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--text'), '#f3f7e6');
+    assert.equal(a.doc.getElementById('fixedNote').hidden, false);
+    assert.match(a.doc.body.style.getPropertyValue('--still'), /scenes\/sunlit-grass\.webp/);
+    a.doc.querySelector('#palettes [data-id=night]').click();     // the picker must not recolour it
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#07130d');
+    key(a, '1');
+    assert.equal(a.run('away.state.scene'), 'grass');
+    assert.equal(a.doc.getElementById('fixedNote').hidden, true);
+  } finally { a.close(); }
+  const linked = app({ url: 'https://away.test/?scene=sunlit-grass' });
+  try { assert.equal(linked.run('away.state.scene'), 'sunlit-grass'); } finally { linked.close(); }
+});
+
+test('a saved Sunlit Grass scene survives reload, and Halftone keeps its cream and ink', () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ scene: 'sunlit-grass' }) } });
+  try {
+    assert.equal(a.run('away.state.scene'), 'sunlit-grass');
+    a.doc.querySelector('#motions [data-id=m-halftone-mono]').click();
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#f2f0ea');
+  } finally { a.close(); }
+});
+
+test('the first window tells the second its size every time the second says hello', () => {
+  const a = app();
+  try {
+    a.receive({ type: 'hello-second', w: 1920, h: 1080 });
+    a.sent.length = 0;
+    a.receive({ type: 'hello-second', w: 1920, h: 1080 });
+    assert.ok(a.sent.some(m => m.type === 'width'), 'a reloaded second window never learns the first height');
+  } finally { a.close(); }
+});
+
+test('a paused background whose stage failed is drawn once, not every frame', async () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ scene: 'm-halftone-mono', paused: true, pausedAtMs: 1 }) } });
+  try {
+    a.run(`stages.halftone.failed = true; stages.halftone.promise = Promise.resolve();`);
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(a.run('sceneById(away.state.scene).kind'), 'halftone');
+    assert.equal(a.run('stagePending'), false);
+  } finally { a.close(); }
+});
+
+const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+
+test('the message has no shadow behind it', () => {
+  assert.doesNotMatch(css, /text-shadow/);
+});
+
+test('Type writes at a readable pace and holds the whole message', () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ msg: 'Be right back', anim: 'type' }) } });
+  try {
+    const at = ms => a.run(`textAt('Be right back', ${ms})`);
+    assert.ok(at(1000).replace('_', '').length <= 8, `one second in shows "${at(1000)}"`);
+    const whole = [];
+    for (let ms = 0; ms < 30000; ms += 100) whole.push(at(ms) === 'Be right back');
+    assert.ok(whole.filter(Boolean).length * 100 >= 5000, 'the whole message shows for at least 5 s');
+  } finally { a.close(); }
+});
+
+test('scrolling copies keep a clear gap and are measured again once a font loads', () => {
+  const gap = /#track \.item\{[^}]*padding-right:([\d.]+)em/.exec(css);
+  assert.ok(gap && +gap[1] >= 1.2, 'gap between copies');
+  let fonts;
+  const a = app({ seed: { away_v7: JSON.stringify({ msg: 'Be right back', scroll: 'left' }) },
+    before: w => { fonts = new w.EventTarget(); Object.defineProperty(w.document, 'fonts', { value: fonts }); } });
+  try {
+    const first = a.doc.querySelector('#track .item');
+    fonts.dispatchEvent(new a.w.Event('loadingdone'));
+    assert.notEqual(a.doc.querySelector('#track .item'), first);
+  } finally { a.close(); }
+});
+
+test('text size is a saved, synced setting with sensible limits', () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ size: 999 }) } });
+  try {
+    assert.equal(a.run('away.state.size'), 160);
+    const input = a.doc.getElementById('textSize');
+    input.value = '80'; input.dispatchEvent(new a.w.Event('input'));
+    assert.equal(a.run('away.state.size'), 80);
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--scale'), '0.8');
+    assert.ok(a.sent.some(m => m.type === 'state' && m.state.size === 80));
+    assert.equal(JSON.parse(a.w.localStorage.getItem('away_v7')).size, 80);
+  } finally { a.close(); }
+  const b = app({ seed: { away_v7: '{}' } });
+  try { assert.equal(b.run('away.state.size'), 100); } finally { b.close(); }
+});
+
+test('the ASCII backgrounds no longer darken a box behind the message', () => {
+  const a = app();
+  try {
+    a.doc.getElementById('msg').getBoundingClientRect = () => ({ left: 10, top: 10, right: 500, bottom: 100, width: 490, height: 90 });
+    a.run(`ascii = { resize() {}, setOffset() {}, setHole(h) { globalThis.lastHole = h; } }; layout();`);
+    assert.ok(a.run('globalThis.lastHole') == null);
+  } finally { a.close(); }
 });
