@@ -21,7 +21,7 @@ const COMMON = /* glsl */`
   uniform sampler2D tImg, tMap;
   uniform vec2 uRes, uWind, uShift, uView;
   uniform vec3 uSheen;
-  uniform float uT, uLight, uAmp, uPoolLift, uRelightMax, uShade;
+  uniform float uT, uLight, uAmp, uPoolLift, uRelightMax, uShade, uGlint;
   const float TAU = 6.28318530718;
 
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -142,8 +142,8 @@ const STRAND_FS = /* glsl */`
     float th = dot(T, H);
     float glint = pow(sqrt(max(0.0, 1.0 - th * th)), 70.0) * smoothstep(0.2, 1.0, s);
     vec3 lightCol = vec3(1.0, 0.94, 0.7) * (0.35 + 0.65 * sun);
-    c += lightCol * glint * (0.25 + 0.6 * vGust) * (0.3 + dot(c, vec3(2.0)));
-    c += uSheen * vGust * sun * s * 0.6;
+    c += lightCol * glint * (0.25 + 0.6 * vGust) * (0.3 + dot(c, vec3(2.0))) * uGlint;
+    c += uSheen * vGust * sun * s * 0.6 * uGlint;
     gl_FragColor = vec4(c, 1.0);
   }`;
 
@@ -280,7 +280,7 @@ export function createLivingStage(canvas) {
     tImg: { value: null }, tMap: { value: null },
     uRes: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(1, 1) },
     uT: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) }, uLight: { value: 0 }, uAmp: { value: 1 },
-    uSheen: { value: new THREE.Vector3() }, uPoolLift: { value: 1 }, uRelightMax: { value: 2 }, uShade: { value: 1 },
+    uSheen: { value: new THREE.Vector3() }, uPoolLift: { value: 1 }, uRelightMax: { value: 2 }, uShade: { value: 1 }, uGlint: { value: 1 },
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VS, fragmentShader: GROUND_FS, depthWrite: false }));
   ground.renderOrder = -1;
@@ -426,6 +426,7 @@ export function createLivingStage(canvas) {
       uniforms.uPoolLift.value = extra.scene.poolLift;
       uniforms.uRelightMax.value = extra.scene.relightMax;
       uniforms.uShade.value = extra.scene.shade ?? 1;
+      uniforms.uGlint.value = extra.scene.glint ?? 1;
       cellU.uSat.value = extra.scene.sat ?? 0.97;
       cellU.uGamma.value = extra.scene.gamma ?? 1;
       cellU.uWarm.value = extra.scene.warm ?? 0;

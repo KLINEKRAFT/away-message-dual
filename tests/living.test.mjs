@@ -212,7 +212,11 @@ test('every image scene keeps its light, grade and sway within range', () => {
     assert.ok((s.warm ?? 0) >= -0.3 && (s.warm ?? 0) <= 0.3, `${s.id} warm`);
     assert.ok((s.shade ?? 1) >= 0.5 && (s.shade ?? 1) <= 1, `${s.id} shade`);
     assert.ok((s.contrast ?? 1) >= 1 && (s.contrast ?? 1) <= 1.6, `${s.id} contrast`);
+    assert.ok((s.glint ?? 1) >= 0 && (s.glint ?? 1) <= 1, `${s.id} glint`);
   }
+  assert.equal(L.LIVING_SCENES[0].glint ?? 1, 1);             // Sunlit Grass keeps full glint
+  assert.ok(L.LIVING_SCENES.find(s => s.id === 'seagrass').glint < 1);
+  assert.ok(L.LIVING_SCENES.find(s => s.id === 'wheat-field').glint < 1);
   // Sunlit Grass is pinned: this plan must not retune it
   const g = L.LIVING_SCENES[0];
   assert.deepEqual([g.light, g.amp, g.poolLift, g.relightMax, g.sat, g.gamma, g.warm, g.shade, g.contrast], [45, 2, 0.6, 1.5, 0.62, 0.84, 0.07, 0.75, 1.2]);

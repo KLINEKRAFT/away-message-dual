@@ -25,12 +25,12 @@ export const LIVING_SCENES = [{
 }, {
   id: 'seagrass', name: 'Seagrass',
   img: '/living/seagrass.webp', still: '/scenes/seagrass.webp',
-  wind: 'auto', light: 90, amp: 1.2, poolLift: 0.25, relightMax: 1.2,
+  wind: 'auto', light: 90, amp: 1.2, poolLift: 0.25, relightMax: 1.2, glint: 0.4,
   fixedPalette: { bg: '#041a1c', text: '#e9f6f1' },
 }, {
   id: 'wheat-field', name: 'Wheat Field',
   img: '/living/wheat-field.webp', still: '/scenes/wheat-field.webp',
-  wind: 'auto', light: 50, amp: 1.6, poolLift: 0.3, relightMax: 1.2,
+  wind: 'auto', light: 50, amp: 1.6, poolLift: 0.3, relightMax: 1.2, glint: 0.4,
   fixedPalette: { bg: '#1a1106', text: '#fbf3df' },
 }];
 
