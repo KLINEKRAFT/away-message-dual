@@ -102,7 +102,9 @@ export function nextDensity(d) {
  * frames is not slowness. A gap longer than gapMs (a sleeping machine, a tab
  * hidden for a while) is dropped and the window starts again.
  */
-export function createFrameGuard({ budgetMs = 45, windowMs = 4000, gapMs = 10000 } = {}) {
+// The app draws at most every 1000/30 ms, so a healthy 60 Hz screen lands on
+// 33 or 50 ms and a 30 Hz one on 67 ms: only a median above 80 ms is slow.
+export function createFrameGuard({ budgetMs = 80, windowMs = 4000, gapMs = 10000 } = {}) {
   let last = null, sum = 0, ivs = [];
   const reset = () => { last = null; sum = 0; ivs = []; };
   return {
@@ -120,6 +122,13 @@ export function createFrameGuard({ budgetMs = 45, windowMs = 4000, gapMs = 10000
       return slow;
     },
   };
+}
+
+/** A hidden tab draws nothing; its long first interval back is not slowness. */
+export function resetOnHide(guard, page) {
+  const onChange = () => guard.reset();
+  page.addEventListener('visibilitychange', onChange);
+  return () => page.removeEventListener('visibilitychange', onChange);
 }
 
 /** Density shared between windows; anything odd, old or unreadable is 1. */

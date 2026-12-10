@@ -9,7 +9,7 @@
 // Portions adapted from living-ascii (github.com/yusen-dev/living-ascii),
 // Copyright (c) 2026 Yusen, MIT License.
 import * as THREE from 'three';
-import { livingPhase, coverCrop, layoutBlades, sliceBlades, worldKey, createFrameGuard, nextDensity, readDensity, writeDensity, DENSITY_KEY } from './living-scenes.js';
+import { livingPhase, coverCrop, layoutBlades, sliceBlades, worldKey, createFrameGuard, resetOnHide, nextDensity, readDensity, writeDensity, DENSITY_KEY } from './living-scenes.js';
 import { analyseImage, MAP_WIDTH } from './living-maps.js';
 import { buildGlyphAtlas, CELL_W, CELL_H, BINS, RAMP } from './living-glyphs.js';
 
@@ -332,6 +332,7 @@ export function createLivingStage(canvas) {
     if (d < density) density = d;
   };
   addEventListener('storage', onStorage);
+  const stopHideWatch = resetOnHide(guard, document);
 
   function ensureImage(scene) {
     if (sceneId !== scene.id) { sceneId = scene.id; image = null; imageFailed = false; loading = null; key = ''; }
@@ -406,6 +407,7 @@ export function createLivingStage(canvas) {
     draw(time, world, offset, _pixelRatio, paused, extra = {}) {
       if (disposed || !extra.scene) return false;
       ensureImage(extra.scene);
+      if (imageFailed) return null;   // showing the still preview for good
       if (!image) return false;
       const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
       const wd = { w: Math.max(w + offset, Math.round(world.w)), h: Math.max(h, Math.round(world.h)) };
@@ -455,6 +457,7 @@ export function createLivingStage(canvas) {
     dispose() {
       disposed = true;
       removeEventListener('storage', onStorage);
+      stopHideWatch();
       for (const t of [rt, dirRT, cellRT, photo, maps, atlas]) t?.dispose();
       for (const m of [ground.material, colorMat, dirMat, reduceMat, drawMat]) m.dispose();
       ground.geometry.dispose(); blades.geometry.dispose(); quad.geometry.dispose();

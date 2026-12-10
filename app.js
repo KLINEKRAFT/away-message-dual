@@ -100,7 +100,8 @@ if (bc) bc.onmessage = ({ data }) => {
   else if (data.type === 'hello-second' && !isSecond) {
     const first = !secondSeen;
     secondSeen = Date.now(); size.right = { w: data.w || 0, h: data.h || 0 };
-    if (first) { apply(); bc.postMessage({ type: 'state', state }); announce(); }
+    if (first) { apply(); bc.postMessage({ type: 'state', state }); }
+    announce();   // a reloaded second window must learn this window's height again
   }
   else if (data.type === 'hello-first' && isSecond) announce();
 };
@@ -161,7 +162,8 @@ function frame(now) {
     const s = stage(scene.kind);
     const ratio = Math.min(secondSeen || isSecond ? 1 : devicePixelRatio || 1, 2);
     // a stage still loading (or rebuilding) has not drawn yet: keep asking, even when paused
-    stagePending = !s || s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() }) === false;
+    // (a stage that failed for good shows its still preview: nothing to wait for)
+    stagePending = !stages[scene.kind].failed && (!s || s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() }) === false);
   }
 }
 requestAnimationFrame(frame);

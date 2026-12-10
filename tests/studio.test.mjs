@@ -206,3 +206,23 @@ test('a saved Sunlit Grass scene survives reload, and Halftone keeps its cream a
     assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#f2f0ea');
   } finally { a.close(); }
 });
+
+test('the first window tells the second its size every time the second says hello', () => {
+  const a = app();
+  try {
+    a.receive({ type: 'hello-second', w: 1920, h: 1080 });
+    a.sent.length = 0;
+    a.receive({ type: 'hello-second', w: 1920, h: 1080 });
+    assert.ok(a.sent.some(m => m.type === 'width'), 'a reloaded second window never learns the first height');
+  } finally { a.close(); }
+});
+
+test('a paused background whose stage failed is drawn once, not every frame', async () => {
+  const a = app({ seed: { away_v7: JSON.stringify({ scene: 'm-halftone-mono', paused: true, pausedAtMs: 1 }) } });
+  try {
+    a.run(`stages.halftone.failed = true; stages.halftone.promise = Promise.resolve();`);
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(a.run('sceneById(away.state.scene).kind'), 'halftone');
+    assert.equal(a.run('stagePending'), false);
+  } finally { a.close(); }
+});

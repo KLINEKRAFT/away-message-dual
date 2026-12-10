@@ -60,7 +60,7 @@ test('density steps down only, and the guard ignores long gaps', () => {
   assert.equal(L.nextDensity(.5), .5);
   const slow = L.createFrameGuard();
   let fired = false;
-  for (let t = 0; t <= 5000; t += 60) fired = slow.sample(t) || fired;
+  for (let t = 0; t <= 5000; t += 100) fired = slow.sample(t) || fired;
   assert.ok(fired);
   const fast = L.createFrameGuard();
   for (let t = 0; t <= 5000; t += 34) assert.equal(fast.sample(t), false);
@@ -157,4 +157,34 @@ test('Sunlit Grass highlight controls stay within their ranges', () => {
   assert.ok(s.poolLift > 0 && s.poolLift <= 1);
   assert.ok(s.relightMax >= 1 && s.relightMax <= 2);
   assert.ok(s.light >= 0 && s.light < 360);
+});
+
+test('the guard keeps full detail on a healthy 60 Hz or 30 Hz screen behind the 30 fps gate', () => {
+  // the app draws only when 1000/30 ms have passed; rAF timestamps jitter a little
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (const hz of [59.94, 60, 60.02, 30]) {
+    const guard = L.createFrameGuard();
+    let last = 0, fired = false;
+    for (let i = 1; i < hz * 60; i++) {
+      const now = Math.round((i * 1000 / hz + (rand() - .5)) * 10) / 10;
+      if (now - last < 1000 / 30) continue;
+      last = now;
+      fired = guard.sample(now) || fired;
+    }
+    assert.equal(fired, false, `${hz} Hz stepped down`);
+  }
+});
+
+test('a tab hidden for a few seconds is not counted as slowness', () => {
+  const guard = L.createFrameGuard();
+  const page = new EventTarget();
+  const stop = L.resetOnHide(guard, page);
+  let t = 0, fired = guard.sample(t);
+  fired = guard.sample(t += 33) || fired;
+  page.dispatchEvent(new Event('visibilitychange'));
+  fired = guard.sample(t += 5000) || fired;
+  for (let i = 0; i < 200; i++) fired = guard.sample(t += 34) || fired;
+  assert.equal(fired, false);
+  stop();
 });
