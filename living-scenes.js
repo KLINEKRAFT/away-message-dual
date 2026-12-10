@@ -97,24 +97,26 @@ export function nextDensity(d) {
 }
 
 /**
- * Watches frame intervals. Returns true once when a full window's mean
- * interval is over budget. A gap longer than gapMs (a hidden tab, a sleeping
- * machine) is not slowness: it is dropped and the window starts again.
+ * Watches frame intervals. Returns true once when, over a full window, the
+ * median interval is over budget: the median, so one stall among ordinary
+ * frames is not slowness. A gap longer than gapMs (a sleeping machine, a tab
+ * hidden for a while) is dropped and the window starts again.
  */
-export function createFrameGuard({ budgetMs = 45, windowMs = 4000, gapMs = 250 } = {}) {
-  let last = null, sum = 0, n = 0;
-  const reset = () => { last = null; sum = 0; n = 0; };
+export function createFrameGuard({ budgetMs = 45, windowMs = 4000, gapMs = 10000 } = {}) {
+  let last = null, sum = 0, ivs = [];
+  const reset = () => { last = null; sum = 0; ivs = []; };
   return {
     reset,
     sample(nowMs) {
       if (last === null) { last = nowMs; return false; }
       const iv = nowMs - last;
       last = nowMs;
-      if (iv > gapMs || iv < 0) { sum = 0; n = 0; return false; }
-      sum += iv; n++;
+      if (iv > gapMs || iv < 0) { sum = 0; ivs = []; return false; }
+      sum += iv; ivs.push(iv);
       if (sum < windowMs) return false;
-      const slow = sum / n > budgetMs;
-      sum = 0; n = 0;
+      const sorted = ivs.sort((a, b) => a - b);
+      const slow = sorted[sorted.length >> 1] > budgetMs;
+      sum = 0; ivs = [];
       return slow;
     },
   };

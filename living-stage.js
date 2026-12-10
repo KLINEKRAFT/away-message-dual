@@ -9,7 +9,7 @@
 // Portions adapted from living-ascii (github.com/yusen-dev/living-ascii),
 // Copyright (c) 2026 Yusen, MIT License.
 import * as THREE from 'three';
-import { livingPhase, coverCrop, layoutBlades, sliceBlades, worldKey } from './living-scenes.js';
+import { livingPhase, coverCrop, layoutBlades, sliceBlades, worldKey, createFrameGuard, nextDensity, readDensity, writeDensity, DENSITY_KEY } from './living-scenes.js';
 import { analyseImage, MAP_WIDTH } from './living-maps.js';
 import { buildGlyphAtlas, CELL_W, CELL_H, BINS, RAMP } from './living-glyphs.js';
 
@@ -191,9 +191,12 @@ const REDUCE_FS = /* glsl */`
 
 const DRAW_FS = /* glsl */`
   uniform sampler2D tCells, tAtlas; uniform vec2 uCell, uGrid, uRes, uView;
-  uniform float uOffset, uCell0, uCount, uStrokes, uSat, uGlyphBoost, uHighlightBoost, uLift;
+  uniform float uOffset, uCell0, uCount, uStrokes, uSat, uGlyphBoost, uHighlightBoost, uLift, uHoleOn;
   uniform float uCover[${RAMP.length + BINS * 4}];
+  uniform vec4 uHole;    // the message, in this window's px, y down
+  uniform vec3 uBg;
   float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  float sdBox(vec2 p, vec2 c, vec2 b, float r) { vec2 d = abs(p - c) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
   void main() {
     // world position, y measured down from the world's top
     vec2 wp = vec2(gl_FragCoord.x + uOffset, uView.y - gl_FragCoord.y);
@@ -231,6 +234,12 @@ const DRAW_FS = /* glsl */`
     // vignette over the whole world, not each window
     vec2 vg = (vec2(wp.x, uRes.y - wp.y) / uRes - 0.5) * vec2(1.15, 0.85);
     col *= 1.0 - 0.22 * pow(clamp(dot(vg, vg) * 2.4, 0.0, 1.0), 1.6);
+    // whole cells fade toward the page colour behind the message, as in the ASCII scenes
+    if (uHoleOn > 0.5) {
+      vec2 cc = (cell + 0.5) * uCell - vec2(uOffset, 0.0);
+      vec2 hc = (uHole.xy + uHole.zw) * 0.5, hb = (uHole.zw - uHole.xy) * 0.5;
+      col = mix(mix(uBg, col, 0.1), col, smoothstep(0.0, 170.0, sdBox(cc, hc, hb, 40.0)));
+    }
     gl_FragColor = vec4(col, 1.0);
   }`;
 
@@ -295,6 +304,7 @@ export function createLivingStage(canvas) {
     uGrid: { value: new THREE.Vector2(1, 1) }, uOffset: { value: 0 }, uCell0: { value: 0 },
     uCount: { value: atlasData.count }, uStrokes: { value: atlasData.strokes }, uCover: { value: atlasData.covers },
     uSat: { value: 0.97 }, uGlyphBoost: { value: 2.0 }, uHighlightBoost: { value: 1.3 }, uLift: { value: 1.0 },
+    uHole: { value: new THREE.Vector4() }, uHoleOn: { value: 0 }, uBg: { value: new THREE.Color() },
   };
   const reduceMat = new THREE.ShaderMaterial({ uniforms: cellU, vertexShader: QUAD_VS, fragmentShader: REDUCE_FS, depthTest: false, depthWrite: false });
   const drawMat = new THREE.ShaderMaterial({ uniforms: cellU, vertexShader: QUAD_VS, fragmentShader: DRAW_FS, depthTest: false, depthWrite: false });
@@ -307,6 +317,20 @@ export function createLivingStage(canvas) {
   let sceneId = '', image = null, imageFailed = false, loading = null;
   let key = '', lastBuild = -Infinity, density = 1, view = { w: 0, h: 0 };
   let photo = null, maps = null, disposed = false;
+
+  // Detail steps down (never up) when frames run slow; the step is shared with
+  // the other window through storage and forgotten after a working day.
+  let store = null;
+  try { store = localStorage; } catch {}
+  density = readDensity(store);
+  const guard = createFrameGuard();
+  let skipSample = true;
+  const onStorage = e => {
+    if (e.key !== DENSITY_KEY) return;
+    const d = readDensity(store);
+    if (d < density) density = d;
+  };
+  addEventListener('storage', onStorage);
 
   function ensureImage(scene) {
     if (sceneId !== scene.id) { sceneId = scene.id; image = null; imageFailed = false; loading = null; key = ''; }
@@ -378,7 +402,7 @@ export function createLivingStage(canvas) {
 
   return {
     get density() { return density; },
-    draw(time, world, offset, _pixelRatio, _paused, extra = {}) {
+    draw(time, world, offset, _pixelRatio, paused, extra = {}) {
       if (disposed || !extra.scene) return false;
       ensureImage(extra.scene);
       if (!image) return false;
@@ -391,9 +415,14 @@ export function createLivingStage(canvas) {
         sizeTargets(w, h);
         build(wd, offset, extra.scene);
         key = k; lastBuild = now;
+        guard.reset(); skipSample = true;
       }
       uniforms.uShift.value.set(offset, wd.h - h);
       uniforms.uT.value = livingPhase(time);
+      const hole = extra.hole;
+      cellU.uHoleOn.value = hole ? 1 : 0;
+      if (hole) cellU.uHole.value.set(...hole);
+      cellU.uBg.value.set(extra.scene.fixedPalette?.bg || '#000000');
 
       renderer.setRenderTarget(rt);
       renderer.setClearColor(0x000000, 1);
@@ -409,10 +438,18 @@ export function createLivingStage(canvas) {
       pass(reduceMat, cellRT);
       pass(drawMat, null);
       canvas.dataset.ready = 'true';
+      // only undisturbed, running frames count toward the frame-rate guard
+      if (paused || skipSample) { guard.reset(); skipSample = false; }
+      else if (guard.sample(performance.now()) && density !== nextDensity(density)) {
+        density = nextDensity(density);
+        writeDensity(store, density);
+        guard.reset();
+      }
       return true;
     },
     dispose() {
       disposed = true;
+      removeEventListener('storage', onStorage);
       for (const t of [rt, dirRT, cellRT, photo, maps, atlas]) t?.dispose();
       for (const m of [ground.material, colorMat, dirMat, reduceMat, drawMat]) m.dispose();
       ground.geometry.dispose(); blades.geometry.dispose(); quad.geometry.dispose();

@@ -136,3 +136,18 @@ test('glyph atlas has 10 ramp glyphs and 32 strokes of even weight', () => {
   // strokes never touch the cell's last column, so neighbours do not join
   for (let g = 10; g < 42; g++) for (let y = 0; y < 7; y++) assert.equal(a.data[(y * a.width + g * 5 + 4) * 4], 0);
 });
+
+test('the guard steps down a very slow machine, but not for one hitch', () => {
+  // a machine drawing one frame every 2.5 s is slow, not asleep
+  const crawl = L.createFrameGuard();
+  let fired = false;
+  for (let t = 0; t <= 20000; t += 2500) fired = crawl.sample(t) || fired;
+  assert.ok(fired);
+  // one 3.5 s stall among ordinary frames is not slowness
+  const hitch = L.createFrameGuard();
+  let t = 0, hitchFired = false;
+  for (let i = 0; i < 40; i++) hitchFired = hitch.sample(t += 34) || hitchFired;
+  hitchFired = hitch.sample(t += 3500) || hitchFired;
+  for (let i = 0; i < 200; i++) hitchFired = hitch.sample(t += 34) || hitchFired;
+  assert.equal(hitchFired, false);
+});
