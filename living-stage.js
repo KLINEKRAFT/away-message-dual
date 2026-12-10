@@ -21,7 +21,7 @@ const COMMON = /* glsl */`
   uniform sampler2D tImg, tMap;
   uniform vec2 uRes, uWind, uShift, uView;
   uniform vec3 uSheen;
-  uniform float uT, uLight, uAmp;
+  uniform float uT, uLight, uAmp, uPoolLift, uRelightMax;
   const float TAU = 6.28318530718;
 
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -49,7 +49,8 @@ const COMMON = /* glsl */`
   }
   // warm light breaking through drifting cloud gaps, cool shade elsewhere
   float sunPool(vec2 rq) { return smoothstep(0.32, 0.72, pfbm(rq * 1.3 + vec2(0.0, 5.1) - vec2(2.0 * uT, 0.0), vec2(2.0, 1000.0))); }
-  vec3 poolTint(float sun) { return mix(vec3(0.74, 0.84, 0.72), vec3(1.25, 1.2, 0.98), sun); }
+  // uPoolLift scales only the warm side, so lowering it tames highlights, not shade
+  vec3 poolTint(float sun) { return mix(vec3(0.74, 0.84, 0.72), mix(vec3(1.0), vec3(1.25, 1.2, 0.98), uPoolLift), sun); }
   // relight the hills: normals from the ridge and clump heights, compared
   // with how the image was lit to begin with
   float relight(vec2 uv) {
@@ -58,7 +59,7 @@ const COMMON = /* glsl */`
     vec4 d = texture(tMap, uv - vec2(0.0, px.y)), u = texture(tMap, uv + vec2(0.0, px.y));
     vec3 N = normalize(vec3((l.r - r.r) * 7.0 + (l.g - r.g) * 2.5, (d.r - u.r) * 7.0 + (d.g - u.g) * 2.5, 1.0));
     vec3 L0 = normalize(vec3(cos(uLight), sin(uLight), 0.75));
-    return clamp((0.3 + max(dot(N, sunDir()), 0.0)) / (0.3 + max(dot(N, L0), 0.0)), 0.5, 2.0);
+    return clamp((0.3 + max(dot(N, sunDir()), 0.0)) / (0.3 + max(dot(N, L0), 0.0)), 0.5, uRelightMax);
   }`;
 
 // fragment shaders only: where this pixel sits in the world, as uv
@@ -286,7 +287,7 @@ export function createLivingStage(canvas) {
     tImg: { value: null }, tMap: { value: null },
     uRes: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(1, 1) },
     uT: { value: 0 }, uWind: { value: new THREE.Vector2(1, 0) }, uLight: { value: 0 }, uAmp: { value: 1 },
-    uSheen: { value: new THREE.Vector3() },
+    uSheen: { value: new THREE.Vector3() }, uPoolLift: { value: 1 }, uRelightMax: { value: 2 },
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VS, fragmentShader: GROUND_FS, depthWrite: false }));
   ground.renderOrder = -1;
@@ -419,6 +420,10 @@ export function createLivingStage(canvas) {
       }
       uniforms.uShift.value.set(offset, wd.h - h);
       uniforms.uT.value = livingPhase(time);
+      uniforms.uLight.value = rad(extra.scene.light);
+      uniforms.uAmp.value = extra.scene.amp;
+      uniforms.uPoolLift.value = extra.scene.poolLift;
+      uniforms.uRelightMax.value = extra.scene.relightMax;
       const hole = extra.hole;
       cellU.uHoleOn.value = hole ? 1 : 0;
       if (hole) cellU.uHole.value.set(...hole);

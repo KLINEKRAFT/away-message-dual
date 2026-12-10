@@ -151,3 +151,10 @@ test('the guard steps down a very slow machine, but not for one hitch', () => {
   for (let i = 0; i < 200; i++) hitchFired = hitch.sample(t += 34) || hitchFired;
   assert.equal(hitchFired, false);
 });
+
+test('Sunlit Grass highlight controls stay within their ranges', () => {
+  const s = L.LIVING_SCENES[0];
+  assert.ok(s.poolLift > 0 && s.poolLift <= 1);
+  assert.ok(s.relightMax >= 1 && s.relightMax <= 2);
+  assert.ok(s.light >= 0 && s.light < 360);
+});

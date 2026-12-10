@@ -18,7 +18,7 @@ const BLADES_PER_ASPECT = 97517;
 export const LIVING_SCENES = [{
   id: 'sunlit-grass', name: 'Sunlit Grass',
   img: '/living/sunlit-grass.webp', still: '/scenes/sunlit-grass.webp',
-  wind: 'auto', light: 130, amp: 1, poolLift: 1, relightMax: 2,
+  wind: 'auto', light: 45, amp: 1, poolLift: 0.8, relightMax: 1.8,
   fixedPalette: { bg: '#07130d', text: '#f3f7e6' },
 }];
 
