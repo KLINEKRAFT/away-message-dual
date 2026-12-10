@@ -215,6 +215,9 @@ export function createSaturnStage(canvas) {
         camera.fov = THREE.MathUtils.radToDeg(2*Math.atan(halfV/DIST));
         camera.position.set(0,Math.sin(ELEV)*DIST,Math.cos(ELEV)*DIST);
         camera.lookAt(0,-0.22,0);
+        // Sit the planet in the right part of the world so it never covers the
+        // message, which lives on the left.
+        camera.setViewOffset(cx,cy,-Math.round(cx*.22),0,cx,cy);
         camera.updateProjectionMatrix();
       }
       spinner.rotation.set(reduced ? 0 : 0.1*Math.sin(now*0.55), (now*SPIN)%(Math.PI*2), 0);

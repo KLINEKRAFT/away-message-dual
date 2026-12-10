@@ -1,31 +1,33 @@
-# Away — Motion Studio
+# Away
 
-A dual-screen away display with animated backgrounds. Open **Edit display** for three tabs: Scene, Message, and Display.
+A quiet away message for when you step out (lunch, appointments, meetings) over a moving background that runs across one or two screens.
 
-## Scenes and materials
+## Use
 
-Contour Lines is the default. Featured cards preview Halftone Mono, Contour Lines, Topo Glow, Tidal Bands, Light Ribbons, Mesh Gradient, and Silk Flow. The library holds 20 motion scenes and three paper compositions. Featured scenes have static image fallbacks when WebGL is unavailable. Paper scenes still offer cotton rag, laid paper, and kraft with a separate color wash.
+- Type on the screen, or press **M** to open the editor for quick messages, the background and colour.
+- **F** fullscreen · **C** or **Space** pause · **T** text animation · **S** scroll · **1–5** ASCII backgrounds · **Esc** closes the editor.
+- **Text**: Still, Type or Glitch; scroll the message left or right as one line across both screens, with adjustable speed; font Inter, Outfit, DM Mono or Syne.
+- **Open second screen** opens a window for your other monitor. The background continues across both screens: the message sits on the left one, and the clock and mark move to the right one. Messages and settings sync between the windows.
+- Link straight to a background with `?scene=grass` or `?scene=aurora`.
 
-Scene names stay in the editor. Share a direct example using a query such as `?scene=Tidal%20Bands`. The text color defaults to a contrasting ink for each composition. Selecting a text color overrides Auto.
+## Backgrounds
 
-## Display
+**ASCII**: Grass, Drift, Contour, Tide and Rain, drawn in the style of [living-ascii](https://github.com/yusen-dev/living-ascii) output: tiny 5×7 cells, each holding a short stroke that follows the flow, with heavier strokes where the light is brighter. They loop seamlessly every 24 seconds.
 
-Messages, paper, ink, scene, motion, marquee, and return timers synchronize between same-origin windows in one browser profile. Use **Display → Open on other screen**, move that window to the right monitor, then fullscreen each window. Hardware rendering quality is local to each screen. The second display occupies the right side of the shared print.
+**Motion**: the original Motion Studio scenes, back in full: Gradient Drift, Grid Field, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Starfield, Nebula, Silk Flow, Lava Lamp, Bokeh Drift, Liquid Marble, Heat Haze, Topo Glow, Northern Veil, Tidal Bands, Light Ribbons, Halftone Mono and Dithered Saturn. They still react to the pointer and to clicks.
 
-M opens the editor. F toggles fullscreen, C pauses motion, and Space changes marquee direction. Direct message editing and the Message tab both support multiline text. Reduced-motion preferences pause motion on first use.
+**Colour**: Meadow, Paper (Klinekraft green and cream), Forest, Night, and Classic (the old studio colours). Halftone Mono and Dithered Saturn keep their own black-and-white look.
 
-## Run and verify
+## How it works
 
-Use Node 20.19+ or 22.12+. Run `npm ci`, `npm run dev`, `npm test`, and `npm run build`. Vercel serves the generated dist directory.
+The ASCII scenes are drawn live in WebGL2 in two passes. The first pass works out a direction and a brightness for each cell; the second draws the stroke for each cell. Noise travels in a circle through 4D and every moving term repeats a whole number of times per loop, so the last frame flows straight into the first. Both windows read the same wall clock, so they always show the same frame without sending timing to each other. Strokes behind the message fade so it stays readable.
 
-## Design references
+The motion scenes are the original WebGL shaders, sampled across the combined width of both screens. Halftone Mono and Dithered Saturn load only when chosen (Saturn brings in three.js). Without WebGL the page shows a still or the plain colour.
 
-- MoMA describes Matisse arranging cut shapes from sheets of painted paper. This informed the independently colored silhouettes in Paper cut. [Matisse’s cut-outs](https://www.moma.org/magazine/articles/1156)
-- Letterform Archive documents Amos Kennedy Jr.’s variable overprinting on chipboard. This informed the interaction between the two inks and the stock in Overprint. [Amos Kennedy Jr.](https://letterformarchive.org/news/amos-kennedy-jr/)
+living-ascii itself is an offline tool: it takes a still image (grass, wheat, fur and so on) and renders it into an MP4 loop. It does not take video in. This app does not run it; it borrows the looping technique and draws live instead, so the background spans any screen size and never needs a video file.
 
-- [Codrops gradient topography](https://tympanus.net/codrops/2018/01/24/gradient-topography-animation/), [Paper Waves](https://shaders.paper.design/waves), and [Paper Mesh Gradient](https://shaders.paper.design/mesh-gradient) informed the featured motion choices.
-- The native range inputs use a filled track, visible values, and keyboard navigation. [Carbon slider](https://carbondesignsystem.com/components/slider/usage/) · [Radix slider](https://www.radix-ui.com/primitives/docs/components/slider)
+Credits: the whole-number loop idea comes from [living-ascii](https://github.com/yusen-dev/living-ascii) (MIT). The looping 4D noise is adapted from Scrolltide's *Paper ASCII* shader.
 
-## Halftone Mono
+## Run
 
-The supplied React component lives in `components/HalftoneMono.tsx`. The existing vanilla-JavaScript application loads its vertex and fragment shader strings directly through a small WebGL2 adapter. The shader has its original fixed monochrome palette, static grain, seed 10, zero blur, and 20-second period at speed 1. Background color grading is disabled for this scene to preserve its appearance. Speed and pause use the shared studio clock. Reduced motion fixes the shader at frame zero. Both monitors draw the same full-world pixel grid and crop their own portion. WebGL2 failures show a captured still, and context restoration recreates the GPU resources.
+Node 20.19+ or 22.12+. `npm ci`, `npm run dev`, `npm test`, `npm run build`. Vercel serves `dist`.
