@@ -141,15 +141,16 @@ function holeRect() {
 }
 
 const nowMs = () => state.paused ? state.pausedAtMs : Date.now();
-let lastDraw = 0, lost = false;
+let lastDraw = 0, lost = false, stagePending = false;
 function frame(now) {
   requestAnimationFrame(frame);
   if (lost || document.hidden) return;
-  if (state.paused && lastDraw) return;     // a paused frame is drawn once
+  if (state.paused && lastDraw && !stagePending) return;     // a paused frame is drawn once
   if (now - lastDraw < 1000 / 30) return;    // slow motion, 30 fps is plenty
   lastDraw = now;
   pointer.x += (pointer.tx - pointer.x) * .08; pointer.y += (pointer.ty - pointer.y) * .08;
   const scene = sceneById(state.scene), pal = palette(), t = (nowMs() / 1000) % 3600;
+  stagePending = false;
   if (scene.kind === 'ascii') ascii?.render(loopPhase(nowMs()));
   else if (scene.kind === 'motion') motion?.render(scene, {
     t, world: world(), offset: offset(), dpr: Math.min(devicePixelRatio || 1, 1.5),
@@ -159,7 +160,8 @@ function frame(now) {
   else {
     const s = stage(scene.kind);
     const ratio = Math.min(secondSeen || isSecond ? 1 : devicePixelRatio || 1, 2);
-    if (s) s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() });
+    // a stage still loading (or rebuilding) has not drawn yet: keep asking, even when paused
+    stagePending = !s || s.draw(t, world(), offset(), ratio, state.paused, { scene, hole: holeRect() }) === false;
   }
 }
 requestAnimationFrame(frame);
