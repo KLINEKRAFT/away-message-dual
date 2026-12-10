@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import * as ascii from '../ascii.js';
+import * as motion from '../motion.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8')
-  .replace(/^import .*?;\n/m, '')
+  .replace(/^import .*?;\n/gm, '')
   .replace(/^export function/gm, 'function');
 
 function app({ seed = {}, url = 'https://away.test/', reduced = false } = {}) {
@@ -18,7 +19,7 @@ function app({ seed = {}, url = 'https://away.test/', reduced = false } = {}) {
   w.BroadcastChannel = class { constructor() { channels.push(this); } postMessage(m) { sent.push(m); } close() {} };
   for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
   const ctx = dom.getInternalVMContext();
-  Object.assign(ctx, ascii);
+  Object.assign(ctx, ascii, motion);
   new vm.Script(source, { filename: 'app.js' }).runInContext(ctx);
   const receive = data => channels[0].onmessage({ data });
   return { w, doc: w.document, sent, receive, run: c => vm.runInContext(c, ctx), close: () => w.close() };
@@ -31,7 +32,23 @@ test('every scene and palette loops on the shared wall clock', () => {
   assert.ok(Math.abs(ascii.loopPhase(ascii.PERIOD_S * 250) - .25) < 1e-9);
   assert.ok(ascii.loopPhase(-1000) >= 0);
   assert.equal(new Set(ascii.SCENES.map(s => s.id)).size, ascii.SCENES.length);
-  for (const p of ascii.PALETTES) for (const c of [p.bg, p.ink, p.accent, p.text]) assert.match(c, /^#[0-9a-f]{6}$/);
+  for (const p of ascii.PALETTES) {
+    for (const c of [p.bg, p.accent, p.text, ...p.ramp, ...p.motion]) assert.match(c, /^#[0-9a-f]{6}$/);
+    assert.equal(p.ramp.length, 4);
+    assert.equal(p.motion.length, 3);
+  }
+});
+
+test('the old motion scenes are all back, each with shader source or a stage', () => {
+  const ids = motion.MOTION_SCENES.map(s => s.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, 21);
+  for (const id of ['m-gradient-drift', 'm-aurora', 'm-silk-flow', 'm-light-ribbons', 'm-halftone-mono', 'm-dithered-saturn']) assert.ok(ids.includes(id), id);
+  for (const s of motion.MOTION_SCENES) {
+    assert.match(s.id, /^m-[a-z-]+$/);
+    if (s.stage) assert.ok(s.fixedPalette);
+    else assert.match(s.src, /void main/);
+  }
 });
 
 test('opens without WebGL and builds the editor', () => {
@@ -39,8 +56,9 @@ test('opens without WebGL and builds the editor', () => {
   try {
     assert.ok(a.doc.body.classList.contains('no-gl'));
     assert.equal(a.doc.querySelectorAll('#scenes [role=radio]').length, ascii.SCENES.length);
+    assert.equal(a.doc.querySelectorAll('#motions [role=radio]').length, motion.MOTION_SCENES.length);
     assert.equal(a.doc.querySelectorAll('#palettes [role=radio]').length, ascii.PALETTES.length);
-    assert.equal(a.doc.querySelector('#scenes [aria-checked=true]').dataset.id, 'drift');
+    assert.equal(a.doc.querySelector('#scenes [aria-checked=true]').dataset.id, 'grass');
     assert.ok(a.doc.getElementById('clock').textContent);
     key(a, 'm');
     assert.ok(a.doc.body.classList.contains('open'));
@@ -56,9 +74,9 @@ test('message edits save, broadcast and survive reload', () => {
     input.dispatchEvent(new a.w.Event('input', { bubbles: true }));
     assert.equal(a.doc.getElementById('msg').textContent, 'At an appointment\nBack at 2');
     assert.equal(a.sent.at(-1).state.msg, 'At an appointment\nBack at 2');
-    const saved = a.w.localStorage.getItem('away_v6');
+    const saved = a.w.localStorage.getItem('away_v7');
     a.close();
-    const b = app({ seed: { away_v6: saved } });
+    const b = app({ seed: { away_v7: saved } });
     try { assert.equal(b.doc.getElementById('msg').textContent, 'At an appointment\nBack at 2'); } finally { b.close(); }
   } finally { a.close(); }
 });
@@ -72,21 +90,29 @@ test('quick messages, scene keys and palettes update state', () => {
     assert.equal(a.run('away.state.scene'), 'contour');
     a.doc.querySelector('#palettes [data-id=night]').click();
     assert.equal(a.doc.body.dataset.palette, 'night');
-    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), '#0e1110');
+    assert.equal(a.doc.documentElement.style.getPropertyValue('--bg'), ascii.PALETTES.find(p => p.id === 'night').bg);
+    a.doc.querySelector('#motions [data-id=m-aurora]').click();
+    assert.equal(a.doc.body.dataset.kind, 'motion');
     key(a, 'c');
     assert.equal(a.run('away.state.paused'), true);
+    assert.ok(a.run('away.state.pausedAtMs') > 0);
   } finally { a.close(); }
 });
 
 test('bad saved state is repaired and the old studio message is kept', () => {
-  const a = app({ seed: { away_v6: '{"scene":"bokeh","palette":"neon","msg":42,"pausedAt":"x"}' } });
+  const a = app({ seed: { away_v7: '{"scene":"bokeh","palette":"neon","msg":42,"pausedAtMs":"x"}' } });
   try {
     assert.deepEqual(
       JSON.parse(JSON.stringify(a.run('away.state'))),
-      { msg: 'Be right back', scene: 'drift', palette: 'paper', paused: false, pausedAt: 0 });
+      { msg: 'Be right back', scene: 'grass', palette: 'meadow', paused: false, pausedAtMs: 0 });
   } finally { a.close(); }
-  const b = app({ seed: { away_msg: 'Gone for coffee' } });
-  try { assert.equal(b.run('away.state.msg'), 'Gone for coffee'); } finally { b.close(); }
+  const b = app({ seed: { away_msg: 'Gone for coffee', away_scene_name: 'Silk Flow' } });
+  try {
+    assert.equal(b.run('away.state.msg'), 'Gone for coffee');
+    assert.equal(b.run('away.state.scene'), 'm-silk-flow');
+  } finally { b.close(); }
+  const c = app({ seed: { away_v6: '{"msg":"Back at 3","scene":"drift"}' } });
+  try { assert.equal(c.run('away.state.msg'), 'Back at 3'); } finally { c.close(); }
 });
 
 test('a scene link wins over the saved scene, and reduced motion starts paused', () => {
@@ -95,6 +121,8 @@ test('a scene link wins over the saved scene, and reduced motion starts paused',
     assert.equal(a.run('away.state.scene'), 'rain');
     assert.equal(a.run('away.state.paused'), true);
   } finally { a.close(); }
+  const b = app({ url: 'https://away.test/?scene=aurora' });
+  try { assert.equal(b.run('away.state.scene'), 'm-aurora'); } finally { b.close(); }
 });
 
 test('second screen follows state and hides the message; first hands over clock and mark', () => {

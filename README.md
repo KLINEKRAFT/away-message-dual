@@ -1,19 +1,29 @@
 # Away
 
-A quiet away message for when you step out — lunch, appointments, meetings — over a slow ASCII background that loops seamlessly and runs across one or two screens.
+A quiet away message for when you step out (lunch, appointments, meetings) over a moving background that runs across one or two screens.
 
 ## Use
 
 - Type on the screen, or press **M** to open the editor for quick messages, the background and colour.
-- **F** fullscreen · **C** or **Space** pause · **1–5** backgrounds · **Esc** closes the editor.
+- **F** fullscreen · **C** or **Space** pause · **1–5** ASCII backgrounds · **Esc** closes the editor.
 - **Open second screen** opens a window for your other monitor. The background continues across both screens: the message sits on the left one, and the clock and mark move to the right one. Messages and settings sync between the windows.
-- Link straight to a background with `?scene=contour`.
+- Link straight to a background with `?scene=grass` or `?scene=aurora`.
 
 ## Backgrounds
 
-Drift, Meadow, Contour, Tide and Rain, in Paper, Forest or Night.
+**ASCII**: Grass, Drift, Contour, Tide and Rain, drawn in the style of [living-ascii](https://github.com/yusen-dev/living-ascii) output: tiny 5×7 cells, each holding a short stroke that follows the flow, with heavier strokes where the light is brighter. They loop seamlessly every 24 seconds.
 
-Each is drawn live in WebGL2 in two passes. The first pass computes one value per character cell, so the noise runs once per cell instead of once per pixel. The second pass draws a glyph for each cell from a DM Mono atlas. Every moving term repeats a whole number of times in a 40-second loop, so the last frame flows straight into the first. Both windows read the same wall clock, so they always show the same frame without sending timing to each other. Characters behind the message fade away so it stays readable. Without WebGL2 the page shows the plain colour.
+**Motion**: the original Motion Studio scenes, back in full: Gradient Drift, Grid Field, Soft Noise, Contour Lines, Mono Liquid, Liquid Chrome, Mesh Gradient, Aurora, Starfield, Nebula, Silk Flow, Lava Lamp, Bokeh Drift, Liquid Marble, Heat Haze, Topo Glow, Northern Veil, Tidal Bands, Light Ribbons, Halftone Mono and Dithered Saturn. They still react to the pointer and to clicks.
+
+**Colour**: Meadow, Paper (Klinekraft green and cream), Forest, Night, and Classic (the old studio colours). Halftone Mono and Dithered Saturn keep their own black-and-white look.
+
+## How it works
+
+The ASCII scenes are drawn live in WebGL2 in two passes. The first pass works out a direction and a brightness for each cell; the second draws the stroke for each cell. Noise travels in a circle through 4D and every moving term repeats a whole number of times per loop, so the last frame flows straight into the first. Both windows read the same wall clock, so they always show the same frame without sending timing to each other. Strokes behind the message fade so it stays readable.
+
+The motion scenes are the original WebGL shaders, sampled across the combined width of both screens. Halftone Mono and Dithered Saturn load only when chosen (Saturn brings in three.js). Without WebGL the page shows a still or the plain colour.
+
+living-ascii itself is an offline tool: it takes a still image (grass, wheat, fur and so on) and renders it into an MP4 loop. It does not take video in. This app does not run it; it borrows the looping technique and draws live instead, so the background spans any screen size and never needs a video file.
 
 Credits: the whole-number loop idea comes from [living-ascii](https://github.com/yusen-dev/living-ascii) (MIT). The looping 4D noise is adapted from Scrolltide's *Paper ASCII* shader.
 
